@@ -12,7 +12,7 @@ defineTouCard({
   domain: "deye_cloud",
   type: "deye-cloud-tou-card",
   name: "Deye Cloud Time Of Use",
-  description: "The inverter's Time Of Use table, edited like on its screen and saved in one write.",
+  description: "The inverter's Time Of Use table, edited as on its screen and saved in one write.",
   documentationURL: "https://github.com/maxbanton/hass-deye-cloud#time-of-use-card",
   readSchedule: (slots) =>
     slots.map((slot) => ({

@@ -3,13 +3,13 @@
 The Deye Cloud OpenAPI is a shared, quota-limited resource, so a poll fetches
 each kind of data only as often as it can actually change:
 
-* device measurements  -- every poll (this is the data that moves); if a read
+* device measurements: every poll (this is the data that moves); if a read
   fails, the last good values are served for up to ``STALE_DATA_TIMEOUT``
-* station measurements -- every poll (station-level aggregate)
-* station/device list  -- hourly (inventory, only needed for discovery)
-* inverter measure points -- once per inverter (what its product can report);
+* station measurements: every poll (station-level aggregate)
+* station/device list: hourly (inventory, only needed for discovery)
+* inverter measure points: once per inverter (what its product can report);
   a failed read is retried on the next inventory refresh
-* inverter config      -- every ``config_interval`` minutes, plus a short burst
+* inverter config: every ``config_interval`` minutes, plus a short burst
   of re-reads after this integration writes a setting; battery, TOU and
   dynamic-control config only for inverters that have a battery
 

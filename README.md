@@ -17,24 +17,24 @@ the [Solarman](https://github.com/StephanJoubert/home_assistant_solarman)
 integrations talk Modbus to the WiFi data logger over TCP port `8899`.
 
 On newer loggers that no longer works. Since a firmware update Deye began rolling
-out across its loggers in mid-2024, port `8899` is filtered. The simple Modbus
-mode is gone and the logger only accepts the full Solarman V5 handshake (some
+out across its loggers in mid-2024, port `8899` has been filtered. The simple
+Modbus mode is gone and the logger only accepts the full Solarman V5 handshake (some
 batches also add TLS on the cloud port). On the current WiBLE generation the
 local port is closed entirely, the local integrations fail to connect, and there
 is no firmware rollback.
 
 The remaining local options need extra hardware: an ESP32 with an RS485 adapter
 wired to the inverter's Modbus port, or SolarAssistant on a Pi. Those are the
-better choice if you want fully local, low latency data.
+better choice if you want fully local, low-latency data.
 
 This integration is for the other case: you just want the numbers in Home
 Assistant without adding hardware. It uses Deye's official Cloud API, so any
-inverter that already reports to the Deye Cloud app works with only developer
-API credentials.
+inverter that already reports to the Deye Cloud app works with nothing more than
+developer API credentials.
 
-## This integration is cloud dependent
+## This integration is cloud-dependent
 
-The trade-offs, stated plainly:
+The trade-offs:
 
 - It needs the internet and Deye's cloud. If your connection or Deye Cloud is
   down, entities go unavailable and controls will not apply.
@@ -46,31 +46,31 @@ The trade-offs, stated plainly:
 - Controls are best effort. Commands are asynchronous and confirmed against the
   cloud order status, but still depend on the cloud round trip.
 
-If you need real time data or operation that survives an internet or cloud
+If you need real-time data or operation that survives an internet or cloud
 outage, use a local option (RS485 with ESP32, or SolarAssistant) instead.
 
 ## Who it's for
 
 - Good fit: you want your inverter's numbers in Home Assistant with no extra
   hardware and no wiring, for dashboards, energy tracking and occasional control.
-- Not the right tool: you need sub-minute data, second-by-second automations, or
+- Not the right tool: you need sub-minute data, second-by-second automations or
   operation that keeps working during an internet or cloud outage. Use a local
   option for that.
 
 ## Features
 
 - Cloud polling of station and device measure points, discovered dynamically
-  from the API, so new fields a firmware exposes show up automatically.
+  from the API, so new fields from a firmware update show up automatically.
 - Units come straight from the API payload, with correct device and state
-  classes, so energy sensors feed the Energy dashboard and long term statistics.
+  classes, so energy sensors feed the Energy dashboard and long-term statistics.
 - Controls on the device page. Time Of Use is exposed slot by slot: for each of
   the six slots a **SOC** target and a **Time Start**, with **Power**, **Voltage**,
   **Grid Charge** and **Generator** available per slot too (disabled by default,
-  enable any you need). Alongside them **Battery DC Charge Current** and **Grid
-  Charge Current** numbers, an **Energy Pattern** select (Load First / Battery
-  First) and the **Time Of Use** master switch. Battery DC
-  Discharge Current, Low Battery SOC, Solar Sell and Max Sell Power are provided
-  but disabled by default. A `set_tou_schedule` service writes the whole table in
+  enable any you need). Alongside them are the **Battery DC Charge Current** and
+  **Grid Charge Current** numbers, an **Energy Pattern** select (Load First /
+  Battery First) and the **Time Of Use** master switch. Battery DC Discharge
+  Current, Low Battery SOC, Solar Sell and Max Sell Power are provided but
+  disabled by default. A `set_tou_schedule` action writes the whole table in
   one call, and `set_grid_peak_shaving` controls grid peak shaving. Commands are
   asynchronous and confirmed against the order status.
 - Entities follow what each inverter actually has. The integration reads the
@@ -82,7 +82,7 @@ outage, use a local option (RS485 with ESP32, or SolarAssistant) instead.
   in ascending order). Per-model limits are left to the inverter, which is the
   authority: values it will not accept are rejected with a visible error rather
   than silently dropped.
-- Non-essential sensors are hidden by default (enable any from the entity
+- Non-essential sensors are disabled by default (enable any from the entity
   settings); the essentials (SOC, powers, temperatures, key energies) stay on.
 
 ## Time Of Use control
@@ -90,7 +90,7 @@ outage, use a local option (RS485 with ESP32, or SolarAssistant) instead.
 The inverter's Time Of Use table has six slots. Each slot has a start time, a
 battery **SOC** target, a **Power** limit and **Grid Charge** / **Generator**
 flags (a per-slot **Voltage** target is used instead of SOC when the inverter is
-in voltage mode, for lead-acid or no-BMS batteries). When Time Of Use is on the
+in voltage mode, for lead-acid or no-BMS batteries). When Time Of Use is on, the
 inverter holds the battery to each slot's SOC for that part of the day: it
 charges up to it and discharges down to it.
 
@@ -100,7 +100,7 @@ the way you set anything else in Home Assistant:
 - **Time Of Use** (switch) turns the schedule on or off. It must be on for the
   slots to apply. Turning it on activates every day of the week: the cloud
   does not report which days were active, so they cannot be kept. To run the
-  schedule on some days only, use the **`deye_cloud.set_tou_days`** service
+  schedule on some days only, use the **`deye_cloud.set_tou_days`** action
   instead of the switch.
 - **TOU Slot N SOC** (number, N = 1-6) is the battery level to hold in that slot.
 - **TOU Slot N Time Start** (time, N = 1-6) is when the slot begins. Each slot's
@@ -130,7 +130,7 @@ data:
 ```
 
 To write several slots at once (times, powers, flags included), use the
-**`deye_cloud.set_tou_schedule`** service. It takes six slots in order, as the
+**`deye_cloud.set_tou_schedule`** action. It takes six slots in order, as the
 inverter stores them. A field you leave out, or an empty slot `{}`, keeps its
 current value, including edits that have not read back from the cloud yet. Pick
 the inverter with `device_id` (or `device_sn`) when you have more than one:
@@ -150,7 +150,7 @@ data:
     - {}
 ```
 
-Or configure Time Of Use on the **inverter's own screen** and simply turn the
+Or configure Time Of Use on the **inverter's own screen** and turn the
 **Time Of Use** switch off here, so the integration never changes your schedule.
 
 ### Time Of Use card
@@ -173,9 +173,10 @@ heading. Both can be set in the card editor.
 
 The integration adds the card to your dashboard resources (**Settings >
 Dashboards > ⋮ > Resources**), keeps it on the installed version and removes it
-with the last config entry. If your resources are managed in YAML, it loads the
-card with Home Assistant's page instead: after installing or updating, reload
-the page, or close the Home Assistant app completely and open it again.
+when the last Deye Cloud entry is deleted. If your resources are managed in YAML,
+it loads the card with the Home Assistant frontend instead: after installing or
+updating, reload the page, or close the Home Assistant app completely and open it
+again.
 
 - Changes are collected until you press **Save**, then written with
   `deye_cloud.set_tou_schedule`, sending only the fields you changed.
@@ -186,12 +187,11 @@ the page, or close the Home Assistant app completely and open it again.
 - Saved values show right away; the cloud confirms them within a few minutes.
 - The slot that applies right now is highlighted. Times follow the time format
   in your Home Assistant profile.
-- The preview in the card editor is read only.
+- The preview in the card editor is read-only.
 
 The [Deye Local](https://github.com/maxbanton/hass-deye-local) integration has
 its own card, **Deye Local Time Of Use**, and both can be used side by side for
 different inverters.
-
 
 ## Grid charge current
 
@@ -206,7 +206,7 @@ battery, on the same interval as the other inverter settings.
 
 ## Grid peak shaving
 
-With grid peak shaving on, the inverter holds the power it draws from the grid
+With grid peak shaving on, the inverter keeps the power it draws from the grid
 under a limit and covers the rest from the battery and PV. Set it with the
 **`deye_cloud.set_grid_peak_shaving`** action, for example a low limit by day and
 a higher one at night so the battery can still recharge:
@@ -219,8 +219,8 @@ data:
 ```
 
 `power` is in watts; leave it out to keep the limit the inverter has. The Deye
-Cloud API has no field for peak shaving. Its registers can only be read as raw
-Modbus, at addresses that differ between models, so there is no entity for it.
+Cloud API has no field that reports peak shaving. Its registers can only be read
+as raw Modbus, at addresses that differ between models, so there is no entity for it.
 The inverter confirms each command, and a refused one raises an error.
 
 ## Installation (HACS)
@@ -231,7 +231,7 @@ Or search in HACS:
 
 1. In HACS, search for **Deye Cloud**.
 2. Install it and restart Home Assistant.
-3. Go to **Settings > Devices & Services > Add Integration** and pick **Deye Cloud**.
+3. Go to **Settings > Devices & services > Add integration** and pick **Deye Cloud**.
 
 ## Configuration
 
@@ -256,7 +256,7 @@ every few minutes, plus a short burst of re-reads right after this integration
 writes a setting.
 
 Two intervals are adjustable under
-**Settings > Devices & Services > Deye Cloud > Configure**:
+**Settings > Devices & services > Deye Cloud > Configure**:
 
 | Option | Default | What it controls |
 |--------|---------|------------------|
@@ -267,7 +267,7 @@ Loggers upload to the Deye Cloud every 1 to 5 minutes, depending on the logger,
 and a reading shows up in the API about a minute after that, so polling faster
 than every 2 minutes gains little and costs quota. A single inverter with a
 battery polled every 2 minutes makes about 1,600 calls a day, around half the
-free quota; the 3 minute default makes fewer.
+free quota; the 3-minute default makes fewer.
 
 If the API answers with a rate limit or reports the quota used up, polling backs
 off automatically (doubling up to 30 minutes) and returns to normal once the
@@ -276,7 +276,7 @@ limit clears.
 ## Reporting a problem
 
 Open an [issue](https://github.com/maxbanton/hass-deye-cloud/issues/new/choose)
-and attach the diagnostics file: **Settings > Devices & Services > Deye Cloud**,
+and attach the diagnostics file: **Settings > Devices & services > Deye Cloud**,
 three-dot menu on the entry, **Download diagnostics**. It holds what the cloud
 returns for your inverter (model, measure points, settings) with your
 credentials, serial numbers and location removed, which is usually what it takes
@@ -284,7 +284,7 @@ to support a model the author does not own.
 
 ## Removing the integration
 
-1. Go to **Settings > Devices & Services**, open **Deye Cloud**, and use the
+1. Go to **Settings > Devices & services**, open **Deye Cloud**, and use the
    three-dot menu on the entry to **Delete** it. That removes its devices,
    entities and history.
 2. In HACS, open **Deye Cloud** and choose **Remove** to delete the files.
@@ -304,9 +304,9 @@ developer application stays on your Deye account until you delete it in the
 ## Disclaimer
 
 This integration is provided as is, without warranty of any kind. It can change
-inverter and battery settings, so use it at your own risk and responsibility.
-The author is not responsible for any misuse, damage, data loss, or any other
-consequences resulting from its use.
+inverter and battery settings, so use it at your own risk. The author is not
+responsible for any misuse, damage, data loss or any other consequences
+resulting from its use.
 
 ## License
 

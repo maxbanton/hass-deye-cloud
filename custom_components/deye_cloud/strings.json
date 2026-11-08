@@ -34,7 +34,7 @@
     "step": {
       "init": {
         "title": "Polling",
-        "description": "Deye loggers upload to the cloud every 3-5 minutes, and the API is quota limited. Lower intervals mean fresher data and more API calls.",
+        "description": "Deye loggers upload to the cloud every 3-5 minutes, and the API is quota-limited. Lower intervals mean fresher data and more API calls.",
         "data": {
           "scan_interval": "Measurement poll interval (seconds)",
           "config_interval": "Inverter settings poll interval (minutes)"
@@ -56,7 +56,7 @@
       "message": "Multiple Deye devices are configured; set device_sn to pick one."
     },
     "tou_not_read": {
-      "message": "The Time Of Use table has not been read from the inverter yet. Give every slot all of time, power, batt, grid_charge and gen, or try again after the next update."
+      "message": "The Time Of Use table has not been read from the inverter yet. Set time, power, batt, grid_charge and gen for every slot, or try again after the next update."
     },
     "command_rejected": {
       "message": "The inverter rejected {name}: {error}"

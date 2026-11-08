@@ -1,7 +1,7 @@
 set_tou_schedule:
   name: Set Time Of Use schedule
   description: >-
-    Write the inverter Time Of Use schedule (the Work Mode / Time Of Use table).
+    Write the inverter's Time Of Use schedule (the Work Mode / Time Of Use table).
     Fields match the inverter screen: Time, Power, Batt, Grid Charge, Gen.
     Give 6 slots in order; fields left out keep their current value.
   fields:
@@ -36,7 +36,7 @@ set_tou_schedule:
 
 set_tou_days:
   name: Set Time Of Use on/off and days
-  description: Enable or disable Time Of Use, optionally limited to weekdays.
+  description: Enable or disable Time Of Use, optionally on selected days of the week only.
   fields:
     device_sn:
       name: Device serial
@@ -53,7 +53,7 @@ set_tou_days:
         boolean:
     days:
       name: Days
-      description: Weekdays the schedule is active. Omit for every day.
+      description: Days of the week the schedule runs on. Omit for every day.
       required: false
       selector:
         select:
@@ -72,7 +72,7 @@ set_grid_peak_shaving:
   description: >-
     Turn grid peak shaving on or off, optionally with a new limit. While it is
     on, power drawn from the grid is held under the limit and the battery and PV
-    cover the rest. The Deye Cloud API has no field for this setting, so it is
+    cover the rest. The Deye Cloud API has no field that reports this setting, so it is
     an action rather than an entity; the inverter confirms each command.
   fields:
     device_id:

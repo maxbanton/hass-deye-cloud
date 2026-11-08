@@ -174,7 +174,7 @@ API_UNIT_MAP = {
 
 
 # Only the most useful device measure points are enabled by default; everything
-# else is hidden (still enable-able from the UI) to keep the inverter page clean.
+# else is disabled (and can be enabled from the UI) to keep the inverter page clean.
 IMPORTANT_DEVICE_KEYS = {
     "SOC",
     "BatteryPower",

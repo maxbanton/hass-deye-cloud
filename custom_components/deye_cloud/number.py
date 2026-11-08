@@ -96,7 +96,7 @@ class _DeyeNumber(DeyeDeviceEntity, NumberEntity):
 # there is nothing to derive a real ceiling from. Deriving one from live values
 # (e.g. RatedPower / BatteryVoltage) is wrong: the pack voltage fluctuates, so a
 # low battery would shrink the control's range and falsely limit the setting.
-# Instead this is a fixed, stable, permissive input bound only -- the inverter
+# Instead this is a fixed, stable, permissive input bound only. The inverter
 # firmware is the authority on the true per-model limit and rejects anything it
 # will not accept, which surfaces via HomeAssistantError.
 _CURRENT_UI_MAX = 250.0
