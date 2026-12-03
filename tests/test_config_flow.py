@@ -53,9 +53,7 @@ async def test_user_flow_creates_entry(hass: HomeAssistant) -> None:
         _connection(True),
         patch("custom_components.deye_cloud.async_setup_entry", return_value=True),
     ):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], USER_INPUT
-        )
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Deye Cloud"
     assert result["data"] == USER_INPUT
@@ -76,9 +74,7 @@ async def test_user_flow_uses_region_endpoint(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     with (
-        patch(
-            "custom_components.deye_cloud.DeyeCloudClient"
-        ) as client_cls,
+        patch("custom_components.deye_cloud.DeyeCloudClient") as client_cls,
         patch("custom_components.deye_cloud.async_setup_entry", return_value=True),
     ):
         client_cls.return_value.async_test_connection = AsyncMock(return_value=True)
@@ -94,17 +90,13 @@ async def test_user_flow_reports_bad_credentials(hass: HomeAssistant) -> None:
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     with _connection(False):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], USER_INPUT
-        )
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "cannot_connect"}
 
     # The form stays usable, so a corrected entry still goes through.
     with _connection(True):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], USER_INPUT
-        )
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
@@ -119,9 +111,7 @@ async def test_same_account_cannot_be_added_twice(hass: HomeAssistant) -> None:
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     with _connection(True):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], USER_INPUT
-        )
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
 

@@ -1,4 +1,5 @@
 """Select platform for Deye Cloud."""
+
 from __future__ import annotations
 
 import logging
@@ -75,9 +76,7 @@ class DeyeEnergyPatternSelect(DeyeDeviceEntity, SelectEntity):
                 translation_placeholders={"name": str(self.name), "option": option},
             )
         try:
-            await self.coordinator.client.async_set_energy_pattern(
-                self._device_sn, api_value
-            )
+            await self.coordinator.client.async_set_energy_pattern(self._device_sn, api_value)
         except DeyeCloudApiError as err:
             raise rejected(self.name, err) from err
         self.coordinator.set_pending(self._device_sn, "energyPattern", api_value)

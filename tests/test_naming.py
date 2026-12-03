@@ -1,4 +1,5 @@
 """Tests for measure-point naming and classification."""
+
 import pytest
 from homeassistant.components.sensor import (
     SensorDeviceClass as DC,
@@ -77,12 +78,16 @@ def test_humanize_fallback_uses_acronyms():
 DEVICE_EXPECTATIONS = {
     "PVDailyPowerGenerationActive": (DC.ENERGY, SC.TOTAL_INCREASING, UnitOfEnergy.KILO_WATT_HOUR),
     "PVCumulativePowerGenerationActive": (
-        DC.ENERGY, SC.TOTAL_INCREASING, UnitOfEnergy.KILO_WATT_HOUR,
+        DC.ENERGY,
+        SC.TOTAL_INCREASING,
+        UnitOfEnergy.KILO_WATT_HOUR,
     ),
     "CumulativeGridFeedIn": (DC.ENERGY, SC.TOTAL_INCREASING, UnitOfEnergy.KILO_WATT_HOUR),
     "TotalConsumptionPower": (DC.POWER, SC.MEASUREMENT, UnitOfPower.WATT),
     "InverterTotalReactivePower": (
-        DC.REACTIVE_POWER, SC.MEASUREMENT, UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
+        DC.REACTIVE_POWER,
+        SC.MEASUREMENT,
+        UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
     ),
     "PowerFactor": (DC.POWER_FACTOR, SC.MEASUREMENT, None),
     "GenDailyRunTime": (DC.DURATION, SC.TOTAL_INCREASING, UnitOfTime.HOURS),

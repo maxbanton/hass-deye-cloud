@@ -9,6 +9,7 @@ apply the change and send all six back, so the other slots are preserved. The
 cached table lags a write by a minute or two, so edits that have not read back
 yet are layered over it; otherwise a second edit would revert the first.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -38,9 +39,7 @@ def tou_pending_key(index: int, field: str) -> str:
     return f"{TOU_PENDING_PREFIX}{index}.{field}"
 
 
-def effective_tou_slots(
-    coordinator: DeyeCloudCoordinator, device_sn: str
-) -> list[dict[str, Any]]:
+def effective_tou_slots(coordinator: DeyeCloudCoordinator, device_sn: str) -> list[dict[str, Any]]:
     """Cached slots with writes that have not read back yet applied."""
     device = coordinator.data.get("devices", {}).get(device_sn, {})
     slots = []
@@ -93,13 +92,11 @@ class DeyeTouSlotEntity(DeyeDeviceEntity):
     """
 
     _attr_entity_category = EntityCategory.CONFIG
-    _domain: str = ""       # entity_id domain (number/switch/time)
-    _field: str = ""        # slot dict key this entity edits
-    _slug: str = ""         # entity_id suffix
+    _domain: str = ""  # entity_id domain (number/switch/time)
+    _field: str = ""  # slot dict key this entity edits
+    _slug: str = ""  # entity_id suffix
 
-    def __init__(
-        self, coordinator: DeyeCloudCoordinator, device_sn: str, index: int
-    ) -> None:
+    def __init__(self, coordinator: DeyeCloudCoordinator, device_sn: str, index: int) -> None:
         super().__init__(coordinator, device_sn)
         self._index = index
         self._attr_unique_id = f"{device_sn}_tou{index + 1}_{self._slug}"

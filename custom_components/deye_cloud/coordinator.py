@@ -3,6 +3,7 @@
 Fetching is tiered (see :mod:`.poller`); this coordinator adapts that to Home
 Assistant and slows polling down when the API reports a rate limit.
 """
+
 from __future__ import annotations
 
 import asyncio

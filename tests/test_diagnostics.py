@@ -1,4 +1,5 @@
 """Diagnostics tests."""
+
 from __future__ import annotations
 
 from unittest.mock import AsyncMock
@@ -122,16 +123,15 @@ async def test_diagnostics_probe_devices_without_data_by_type(hass, hass_client)
     assert probes["COLLECTOR"]["latest"] == [{"error": "device not supported"}]
 
     typed = [
-        call.args for call in SILENT["async_get_device_latest"].call_args_list
+        call.args
+        for call in SILENT["async_get_device_latest"].call_args_list
         if len(call.args) > 1 and call.args[1] == "OPTIMIZER"
     ]
     assert [len(sns) for sns, _ in typed] == [10, 1]
     assert "OPT0" not in str(diagnostics)
 
 
-async def test_diagnostics_skip_the_probe_when_every_device_reports(
-    hass, hass_client
-) -> None:
+async def test_diagnostics_skip_the_probe_when_every_device_reports(hass, hass_client) -> None:
     entry = await _setup(hass, **HYBRID)
     with patched_client(**HYBRID):
         diagnostics = await diagnostics_helper.get_diagnostics_for_config_entry(

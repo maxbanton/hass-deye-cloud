@@ -1,4 +1,5 @@
 """Config flow for Deye Cloud."""
+
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -48,15 +49,11 @@ class DeyeCloudConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         return DeyeCloudOptionsFlow()
 
-    async def async_step_user(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            await self.async_set_unique_id(
-                f"{user_input[CONF_APP_ID]}_{user_input[CONF_EMAIL]}"
-            )
+            await self.async_set_unique_id(f"{user_input[CONF_APP_ID]}_{user_input[CONF_EMAIL]}")
             self._abort_if_unique_id_configured()
 
             if await _async_credentials_work(self.hass, user_input):
@@ -74,13 +71,9 @@ class DeyeCloudConfigFlow(ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_PASSWORD): str,
             }
         )
-        return self.async_show_form(
-            step_id="user", data_schema=schema, errors=errors
-        )
+        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
-    async def async_step_reauth(
-        self, entry_data: Mapping[str, Any]
-    ) -> ConfigFlowResult:
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         """Start reauthentication after the API rejected the stored credentials."""
         return await self.async_step_reauth_confirm()
 
@@ -121,9 +114,7 @@ class DeyeCloudOptionsFlow(OptionsFlow):
     minutes, so these let a user trade freshness against API calls.
     """
 
-    async def async_step_init(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
 

@@ -1,4 +1,5 @@
 """Inverter controls: what each one sends, what it shows and how a refusal surfaces."""
+
 from unittest.mock import AsyncMock, PropertyMock, patch
 
 import pytest
@@ -70,9 +71,7 @@ async def _cloud_reports(hass: HomeAssistant, entry, **config) -> None:
 
 
 async def _call(hass: HomeAssistant, domain: str, service: str, entity_id: str, **data) -> None:
-    await hass.services.async_call(
-        domain, service, {"entity_id": entity_id, **data}, blocking=True
-    )
+    await hass.services.async_call(domain, service, {"entity_id": entity_id, **data}, blocking=True)
 
 
 # --- set-points --------------------------------------------------------------
@@ -214,9 +213,7 @@ async def test_time_of_use_switch_shows_the_command_before_read_back(
     ]
 
 
-async def test_time_of_use_switch_without_a_state_shows_unknown(
-    hass: HomeAssistant, entry
-) -> None:
+async def test_time_of_use_switch_without_a_state_shows_unknown(hass: HomeAssistant, entry) -> None:
     await _cloud_reports(hass, entry, touAction=None)
 
     assert hass.states.get("switch.deye_maintain_battery_level").state == "unknown"

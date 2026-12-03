@@ -1,4 +1,5 @@
 """Sensor platform for Deye Cloud (dynamic measure-point discovery)."""
+
 from __future__ import annotations
 
 from collections.abc import Iterator

@@ -1,4 +1,5 @@
 """The Deye Cloud integration."""
+
 from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
@@ -71,9 +72,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DeyeCloudConfigEntry) ->
     # devices but failed to return their data, setting up now would leave every
     # device entity unavailable until a manual reload, so retry setup instead.
     if coordinator.data["devices"] and not coordinator.device_sns:
-        raise ConfigEntryNotReady(
-            translation_domain=DOMAIN, translation_key="no_device_data"
-        )
+        raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key="no_device_data")
 
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

@@ -43,9 +43,7 @@ HYBRID = {
             "battLowCapacity": 15,
         }
     ),
-    "async_get_tou": AsyncMock(
-        return_value={"touAction": "on", "timeUseSettingItems": SLOTS}
-    ),
+    "async_get_tou": AsyncMock(return_value={"touAction": "on", "timeUseSettingItems": SLOTS}),
     "async_get_dynamic_config": AsyncMock(
         return_value={
             "gridChargeAmpere": 30,
@@ -62,9 +60,7 @@ ON_GRID = {
         return_value=["DailyActiveProduction", "TotalDCInputPower"]
     ),
     "async_get_device_latest": AsyncMock(
-        return_value={
-            "SN1": {"data": {"DailyActiveProduction": 12.5}, "units": {}}
-        }
+        return_value={"SN1": {"data": {"DailyActiveProduction": 12.5}, "units": {}}}
     ),
     "async_get_station_latest": AsyncMock(
         return_value={
@@ -92,9 +88,7 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 def _registered(hass: HomeAssistant, domain: str) -> set[str]:
     """Entity ids registered for a domain, including ones disabled by default."""
     return {
-        entry.entity_id
-        for entry in er.async_get(hass).entities.values()
-        if entry.domain == domain
+        entry.entity_id for entry in er.async_get(hass).entities.values() if entry.domain == domain
     }
 
 
@@ -158,7 +152,6 @@ async def test_controls_appear_once_a_failed_config_read_recovers(
         await hass.async_block_till_done()
 
     assert len(_registered(hass, "time")) == 6
-
 
 
 async def test_new_station_values_keep_a_generated_name(hass: HomeAssistant) -> None:

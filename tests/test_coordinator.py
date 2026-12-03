@@ -1,4 +1,5 @@
 """Polling failures as Home Assistant sees them, including rate-limit backoff."""
+
 from unittest.mock import AsyncMock
 
 import pytest
@@ -48,4 +49,3 @@ async def test_rate_limit_honours_retry_after(hass: HomeAssistant) -> None:
     )
 
     assert entry.runtime_data.update_interval.total_seconds() == 1200
-

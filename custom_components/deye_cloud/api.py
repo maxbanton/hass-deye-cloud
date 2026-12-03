@@ -1,4 +1,5 @@
 """Client for the Deye Cloud OpenAPI."""
+
 from __future__ import annotations
 
 import asyncio
@@ -42,6 +43,7 @@ def _code(value: Any) -> int | None:
         return int(value)
     except (TypeError, ValueError):
         return None
+
 
 # Control ("order") endpoints are asynchronous: they return an orderId and the
 # real outcome must be read from GET /order/{orderId}.
@@ -284,15 +286,11 @@ class DeyeCloudClient:
         return result.get("stationList", [])
 
     async def async_get_station_latest(self, station_id: str) -> dict[str, Any]:
-        result = await self._request(
-            "POST", "/station/latest", data={"stationId": station_id}
-        )
+        result = await self._request("POST", "/station/latest", data={"stationId": station_id})
         # The values sit next to the response envelope rather than under "data".
         return {k: v for k, v in result.items() if k not in _ENVELOPE_KEYS}
 
-    async def async_get_measure_points(
-        self, device_sn: str, device_type: str
-    ) -> list[str]:
+    async def async_get_measure_points(self, device_sn: str, device_type: str) -> list[str]:
         """Return every measure point Deye defines for this device's product."""
         result = await self._request(
             "POST",
@@ -390,9 +388,7 @@ class DeyeCloudClient:
             if status == ORDER_STATUS_SUCCESS:
                 return status_result
             if status not in ORDER_STATUS_PENDING:
-                raise DeyeCloudApiError(
-                    f"Control order {order_id} failed with status {status}"
-                )
+                raise DeyeCloudApiError(f"Control order {order_id} failed with status {status}")
             await asyncio.sleep(ORDER_POLL_INTERVAL)
         raise DeyeCloudApiError(f"Control order {order_id} timed out")
 
@@ -414,9 +410,7 @@ class DeyeCloudClient:
             {"deviceSn": device_sn, "action": "on" if enabled else "off"},
         )
 
-    async def async_set_battery_param(
-        self, device_sn: str, param_type: str, value: int
-    ) -> Any:
+    async def async_set_battery_param(self, device_sn: str, param_type: str, value: int) -> Any:
         """Set a battery set-point. Note the API field is 'paramterType' (sic)."""
         return await self._order(
             "/order/battery/parameter/update",
@@ -432,9 +426,7 @@ class DeyeCloudClient:
             data["power"] = power
         return await self._order("/order/gridPeakShaving/control", data)
 
-    async def async_set_power_param(
-        self, device_sn: str, power_type: str, value: int
-    ) -> Any:
+    async def async_set_power_param(self, device_sn: str, power_type: str, value: int) -> Any:
         """Set a system power set-point (e.g. MAX_SELL_POWER)."""
         return await self._order(
             "/order/sys/power/update",

@@ -8,6 +8,7 @@ device type, once per product. Credentials, serials and the plant's location are
 redacted because users share this file publicly; probe results are not keyed by
 serial for the same reason.
 """
+
 from __future__ import annotations
 
 from collections.abc import Awaitable
@@ -63,9 +64,7 @@ async def _probe_silent_devices(
         latest: list[Any] = []
         for i in range(0, len(sns), DEVICE_BATCH_SIZE):
             result = await _probe(
-                client.async_get_device_latest(
-                    sns[i : i + DEVICE_BATCH_SIZE], device_type or None
-                )
+                client.async_get_device_latest(sns[i : i + DEVICE_BATCH_SIZE], device_type or None)
             )
             if isinstance(result, dict) and "error" not in result:
                 latest.extend(result.values())
@@ -105,9 +104,7 @@ async def async_get_config_entry_diagnostics(
         if is_inverter(device):
             device_type = device["info"]["deviceType"]
             report["probe"] = {
-                "measure_points": await _probe(
-                    client.async_get_measure_points(sn, device_type)
-                ),
+                "measure_points": await _probe(client.async_get_measure_points(sn, device_type)),
                 "config_system": await _probe(client.async_get_system_config(sn)),
                 "config_battery": await _probe(client.async_get_battery_config(sn)),
                 "config_tou": await _probe(client.async_get_tou(sn)),
@@ -120,9 +117,7 @@ async def async_get_config_entry_diagnostics(
             "entry": {"data": dict(entry.data), "options": dict(entry.options)},
             "stations": list(data.get("stations", {}).values()),
             "devices": devices,
-            "probe_silent_devices": await _probe_silent_devices(
-                client, data.get("devices", {})
-            ),
+            "probe_silent_devices": await _probe_silent_devices(client, data.get("devices", {})),
         },
         TO_REDACT,
     )

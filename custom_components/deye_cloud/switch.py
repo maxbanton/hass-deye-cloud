@@ -1,4 +1,5 @@
 """Switch platform for Deye Cloud."""
+
 from __future__ import annotations
 
 import logging

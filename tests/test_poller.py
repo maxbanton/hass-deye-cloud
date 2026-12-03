@@ -1,4 +1,5 @@
 """Tests for the tiered polling and rate-limit backoff."""
+
 from __future__ import annotations
 
 import pytest
@@ -113,10 +114,10 @@ async def test_second_poll_skips_inventory_and_config(poller):
     await poller.async_poll()
     await poller.async_poll()
     calls = poller.client.calls
-    assert calls["inventory"] == 1          # hourly tier
-    assert calls["config"] == 3             # slow tier
-    assert calls["station_latest"] == 2     # fast tier
-    assert calls["device_latest"] == 2      # fast tier
+    assert calls["inventory"] == 1  # hourly tier
+    assert calls["config"] == 3  # slow tier
+    assert calls["station_latest"] == 2  # fast tier
+    assert calls["device_latest"] == 2  # fast tier
 
 
 async def test_measure_points_are_read_once(poller):

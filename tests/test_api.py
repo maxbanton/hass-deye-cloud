@@ -1,4 +1,5 @@
 """Deye Cloud OpenAPI client: sign-in, errors, rate limits and control orders."""
+
 from __future__ import annotations
 
 import asyncio
@@ -171,9 +172,7 @@ async def test_sign_in_over_quota_is_a_rate_limit(
 async def test_sign_in_during_an_outage_is_not_an_auth_error(
     client: DeyeCloudClient, aioclient_mock: AiohttpClientMocker
 ) -> None:
-    aioclient_mock.post(
-        TOKEN_URL, json={"code": "3201001", "msg": "Service Currently Unavailable"}
-    )
+    aioclient_mock.post(TOKEN_URL, json={"code": "3201001", "msg": "Service Currently Unavailable"})
 
     with pytest.raises(DeyeCloudApiError, match="code 3201001") as err:
         await client.async_obtain_token()

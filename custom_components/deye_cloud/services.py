@@ -1,4 +1,5 @@
 """Services for Deye Cloud (time-of-use and peak shaving control)."""
+
 from __future__ import annotations
 
 import voluptuous as vol
@@ -17,6 +18,7 @@ SERVICE_SET_TOU_DAYS = "set_tou_days"
 SERVICE_SET_GRID_PEAK_SHAVING = "set_grid_peak_shaving"
 
 WEEKDAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
+
 
 def _tou_time(value: object) -> str:
     """Slot time as given; the update endpoint only takes 5-minute steps."""
@@ -118,12 +120,8 @@ def _resolve(hass: HomeAssistant, device_sn: str | None):
     if len(devices) == 1:
         return devices[0]
     if not devices:
-        raise ServiceValidationError(
-            translation_domain=DOMAIN, translation_key="no_devices"
-        )
-    raise ServiceValidationError(
-        translation_domain=DOMAIN, translation_key="device_sn_required"
-    )
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_devices")
+    raise ServiceValidationError(translation_domain=DOMAIN, translation_key="device_sn_required")
 
 
 def _to_items(slots: list[dict]) -> list[dict]:

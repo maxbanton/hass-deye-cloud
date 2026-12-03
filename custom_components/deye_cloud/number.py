@@ -1,4 +1,5 @@
 """Number platform for Deye Cloud set-points."""
+
 from __future__ import annotations
 
 import logging
@@ -173,9 +174,7 @@ class DeyeLowBatterySoc(_DeyeNumber):
     _slug = "low_battery_soc"
 
     async def _apply(self, value: int) -> None:
-        await self.coordinator.client.async_set_battery_param(
-            self._device_sn, "BATT_LOW", value
-        )
+        await self.coordinator.client.async_set_battery_param(self._device_sn, "BATT_LOW", value)
 
 
 class _DeyeTouSlotNumber(DeyeTouSlotEntity, NumberEntity):

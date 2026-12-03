@@ -16,6 +16,7 @@ each kind of data only as often as it can actually change:
 Cached values are reused between reads, so entity state never goes stale-empty
 just because a tier was skipped.
 """
+
 from __future__ import annotations
 
 import logging
@@ -43,9 +44,7 @@ DEVICE_BATCH_SIZE = 10
 DYNAMIC_CONFIG_KEYS = ("gridChargeAmpere", "solarSellAction")
 
 
-def next_backoff(
-    current: float, scan_interval: float, retry_after: float | None
-) -> float:
+def next_backoff(current: float, scan_interval: float, retry_after: float | None) -> float:
     """Return the poll interval to use after a rate-limit response.
 
     Doubles on each consecutive hit, never goes below what the API asked for in
@@ -117,7 +116,10 @@ class DeyePoller:
                 if sn:
                     device_sns.append(sn)
                     data["devices"][sn] = {
-                        "info": dev, "data": {}, "units": {}, "config": {},
+                        "info": dev,
+                        "data": {},
+                        "units": {},
+                        "config": {},
                     }
 
         for i in range(0, len(device_sns), DEVICE_BATCH_SIZE):

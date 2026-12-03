@@ -1,4 +1,5 @@
 """Actions: picking the inverter, Time Of Use days and a table not read yet."""
+
 from unittest.mock import AsyncMock
 
 import pytest
@@ -46,9 +47,7 @@ async def test_failed_days_action_raises(hass: HomeAssistant) -> None:
         patched_client(async_set_tou_switch=AsyncMock(side_effect=DeyeCloudApiError("offline"))),
         pytest.raises(HomeAssistantError, match="Time Of Use days"),
     ):
-        await hass.services.async_call(
-            DOMAIN, "set_tou_days", {"enabled": True}, blocking=True
-        )
+        await hass.services.async_call(DOMAIN, "set_tou_days", {"enabled": True}, blocking=True)
     assert hass.states.get("switch.deye_maintain_battery_level").state == "on"
 
 

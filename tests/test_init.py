@@ -55,20 +55,14 @@ def patched_client(**overrides):
                 }
             }
         ),
-        "async_get_measure_points": AsyncMock(
-            return_value=["SOC", "InverterOutputFrequency"]
-        ),
+        "async_get_measure_points": AsyncMock(return_value=["SOC", "InverterOutputFrequency"]),
         "async_get_system_config": AsyncMock(return_value={"energyPattern": "LOAD_FIRST"}),
         "async_get_battery_config": AsyncMock(return_value={"maxChargeCurrent": 40}),
-        "async_get_tou": AsyncMock(
-            return_value={"touAction": "on", "timeUseSettingItems": []}
-        ),
+        "async_get_tou": AsyncMock(return_value={"touAction": "on", "timeUseSettingItems": []}),
         "async_get_dynamic_config": AsyncMock(return_value={}),
     }
     defaults.update(overrides)
-    return patch.multiple(
-        "custom_components.deye_cloud.api.DeyeCloudClient", **defaults
-    )
+    return patch.multiple("custom_components.deye_cloud.api.DeyeCloudClient", **defaults)
 
 
 async def _setup(hass: HomeAssistant, **overrides) -> MockConfigEntry:
@@ -111,9 +105,7 @@ async def test_unload_releases_the_entry(hass: HomeAssistant) -> None:
 async def test_setup_retries_when_the_api_is_down(hass: HomeAssistant) -> None:
     entry = await _setup(
         hass,
-        async_get_stations_with_devices=AsyncMock(
-            side_effect=DeyeCloudApiError("cloud offline")
-        ),
+        async_get_stations_with_devices=AsyncMock(side_effect=DeyeCloudApiError("cloud offline")),
     )
     assert entry.state is ConfigEntryState.SETUP_RETRY
 
@@ -121,9 +113,7 @@ async def test_setup_retries_when_the_api_is_down(hass: HomeAssistant) -> None:
 async def test_setup_retries_when_device_data_is_missing(hass: HomeAssistant) -> None:
     entry = await _setup(
         hass,
-        async_get_device_latest=AsyncMock(
-            side_effect=DeyeCloudApiError("Connection error: 500")
-        ),
+        async_get_device_latest=AsyncMock(side_effect=DeyeCloudApiError("Connection error: 500")),
     )
     assert entry.state is ConfigEntryState.SETUP_RETRY
     assert hass.states.get("sensor.deye_soc") is None
@@ -132,9 +122,7 @@ async def test_setup_retries_when_device_data_is_missing(hass: HomeAssistant) ->
 async def test_bad_credentials_start_a_reauth_flow(hass: HomeAssistant) -> None:
     entry = await _setup(
         hass,
-        async_get_stations_with_devices=AsyncMock(
-            side_effect=DeyeCloudAuthError("token rejected")
-        ),
+        async_get_stations_with_devices=AsyncMock(side_effect=DeyeCloudAuthError("token rejected")),
     )
 
     assert entry.state is ConfigEntryState.SETUP_ERROR

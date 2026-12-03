@@ -5,6 +5,7 @@ The Deye API returns measure points as ``{key, unit, value}``; the unit is taken
 from that payload at runtime, and this module supplies the friendly name,
 object-id slug and the device_class / state_class for each key.
 """
+
 from __future__ import annotations
 
 import re
@@ -25,9 +26,20 @@ from homeassistant.const import (
 
 # Acronyms that should stay upper-cased when a name is generated from a key.
 _ACRONYMS = {
-    "ac": "AC", "dc": "DC", "pv": "PV", "soc": "SOC", "ct": "CT", "ups": "UPS",
-    "bms": "BMS", "pv1": "PV1", "pv2": "PV2", "pv3": "PV3", "l1": "L1", "l2": "L2",
-    "rua": "R-UA", "r": "R",
+    "ac": "AC",
+    "dc": "DC",
+    "pv": "PV",
+    "soc": "SOC",
+    "ct": "CT",
+    "ups": "UPS",
+    "bms": "BMS",
+    "pv1": "PV1",
+    "pv2": "PV2",
+    "pv3": "PV3",
+    "l1": "L1",
+    "l2": "L2",
+    "rua": "R-UA",
+    "r": "R",
 }
 
 _ENERGY_TOKENS = ("production", "consumption", "charge", "discharge", "buy", "sell")
@@ -40,8 +52,8 @@ def slugify_key(key: str) -> str:
     ``Temperature- Battery`` -> ``temperature_battery``.
     """
     s = re.sub(r"[\s\-]+", "_", key.strip())
-    s = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", s)          # aB -> a_B
-    s = re.sub(r"(?<=[A-Z])(?=[A-Z][a-z])", "_", s)        # ABc -> A_Bc
+    s = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", s)  # aB -> a_B
+    s = re.sub(r"(?<=[A-Z])(?=[A-Z][a-z])", "_", s)  # ABc -> A_Bc
     return re.sub(r"_+", "_", s).strip("_").lower()
 
 

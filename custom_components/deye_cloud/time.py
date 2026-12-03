@@ -1,4 +1,5 @@
 """Time platform for Deye Cloud: per-slot Time Of Use start times."""
+
 from __future__ import annotations
 
 import logging
@@ -104,11 +105,7 @@ class DeyeTouSlotTime(DeyeTouSlotEntity, TimeEntity):
         slots = effective_tou_slots(self.coordinator, self._device_sn)
         new = value.hour * 60 + value.minute
         prev = _minutes(slots[self._index - 1]["time"]) if self._index > 0 else None
-        nxt = (
-            _minutes(slots[self._index + 1]["time"])
-            if self._index + 1 < len(slots)
-            else None
-        )
+        nxt = _minutes(slots[self._index + 1]["time"]) if self._index + 1 < len(slots) else None
         if prev is not None and new <= prev:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,

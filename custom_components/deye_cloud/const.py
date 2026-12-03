@@ -1,4 +1,5 @@
 """Constants for the Deye Cloud integration."""
+
 from __future__ import annotations
 
 DOMAIN = "deye_cloud"

@@ -5,6 +5,7 @@ points Deye defines for the device's product, which tells a hybrid with a
 battery apart from a string inverter, and the config endpoints only return the
 settings the inverter actually has.
 """
+
 from __future__ import annotations
 
 from typing import Any
