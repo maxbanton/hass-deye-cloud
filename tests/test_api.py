@@ -405,6 +405,18 @@ async def test_device_latest_is_split_into_values_and_units(
     assert _calls(signed_in, "/device/latest")[0][2] == {"deviceList": ["SN1"]}
 
 
+async def test_device_latest_passes_the_device_type(
+    client: DeyeCloudClient, signed_in: AiohttpClientMocker
+) -> None:
+    signed_in.post(f"{BASE}/device/latest", json={**OK, "deviceDataList": []})
+
+    assert await client.async_get_device_latest(["SN1"], "OPTIMIZER") == {}
+    assert _calls(signed_in, "/device/latest")[0][2] == {
+        "deviceList": ["SN1"],
+        "deviceType": "OPTIMIZER",
+    }
+
+
 async def test_device_latest_takes_at_most_ten_serials(
     client: DeyeCloudClient, signed_in: AiohttpClientMocker
 ) -> None:

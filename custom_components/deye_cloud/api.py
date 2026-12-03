@@ -302,14 +302,18 @@ class DeyeCloudClient:
         return list(result.get("measurePoints") or [])
 
     async def async_get_device_latest(
-        self, device_sns: list[str]
+        self, device_sns: list[str], device_type: str | None = None
     ) -> dict[str, dict[str, dict[str, Any]]]:
-        """Return {sn: {"data": {key: value}, "units": {key: unit}}} (<=10 SNs)."""
+        """Return {sn: {"data": {key: value}, "units": {key: unit}}} (<=10 SNs).
+
+        With a device type the cloud resolves every serial as that type only.
+        """
         if len(device_sns) > 10:
             raise ValueError("Maximum 10 devices per request")
-        result = await self._request(
-            "POST", "/device/latest", data={"deviceList": device_sns}
-        )
+        body: dict[str, Any] = {"deviceList": device_sns}
+        if device_type:
+            body["deviceType"] = device_type
+        result = await self._request("POST", "/device/latest", data=body)
         parsed: dict[str, dict[str, dict[str, Any]]] = {}
         for device in result.get("deviceDataList", []):
             sn = device.get("deviceSn")
