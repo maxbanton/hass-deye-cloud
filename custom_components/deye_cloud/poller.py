@@ -317,7 +317,7 @@ class DeyePoller:
         read_at, values = kept
         if now - read_at >= 2 * self.config_interval:
             return None
-        if read_at < self._written_at.get(device_sn, 0.0):
+        if read_at < self._written_at.get(device_sn, float("-inf")):
             return None
         return values
 
