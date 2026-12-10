@@ -66,3 +66,7 @@ REGIONS = {
         "base_url": "https://india-developer.deyecloud.com/v1.0",
     },
 }
+
+TOU_SLOT_COUNT = 6
+TOU_FIELDS = ("time", "power", "soc", "voltage", "enableGridCharge", "enableGeneration")
+WEEKDAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]

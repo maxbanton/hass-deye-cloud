@@ -87,7 +87,9 @@ class _DeyeNumber(DeyeDeviceEntity, NumberEntity):
             await self._apply(int(value))
         except DeyeCloudApiError as err:
             raise rejected(self.name, err, value) from err
-        await self.coordinator.async_request_config_refresh()
+        await self.coordinator.async_request_config_refresh(
+            self._device_sn, {self._config_key: int(value)}
+        )
 
     async def _apply(self, value: int) -> None:
         raise NotImplementedError

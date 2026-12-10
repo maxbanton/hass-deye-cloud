@@ -6,8 +6,9 @@ The inverter exposes a fixed 6-slot Time Of Use table. Each slot is one dict in
 
 Writes are whole-table: to change one field of one slot we take the current six,
 apply the change and send all six back, so the other slots are preserved. The
-cached table lags a write by a minute or two, so edits that have not read back
-yet are layered over it; otherwise a second edit would revert the first.
+table is read from the inverter on the config polls, so a write shows up only
+at the next read; edits that have not read back yet are layered over it,
+otherwise a second edit would revert the first.
 """
 
 from __future__ import annotations
@@ -16,12 +17,10 @@ from typing import Any
 
 from homeassistant.const import EntityCategory
 
-from .const import ID_PREFIX
+from .const import ID_PREFIX, TOU_FIELDS, TOU_SLOT_COUNT
 from .coordinator import DeyeCloudCoordinator
 from .entity import DeyeDeviceEntity
 
-TOU_SLOT_COUNT = 6
-TOU_FIELDS = ("time", "power", "soc", "voltage", "enableGridCharge", "enableGeneration")
 TOU_PENDING_PREFIX = "tou_slot"
 
 
@@ -74,6 +73,7 @@ async def async_write_tou_slot(
 ) -> None:
     """Apply ``changes`` to one slot and write the full six-slot table back."""
     async with coordinator.tou_lock:
+        await coordinator.async_ensure_inverter_read(device_sn)
         slots = effective_tou_slots(coordinator, device_sn)
         if index >= len(slots):
             raise ValueError(f"TOU slot {index + 1} is not available yet")
@@ -81,7 +81,7 @@ async def async_write_tou_slot(
         await coordinator.client.async_set_tou(device_sn, slots)
         for field, value in changes.items():
             coordinator.set_pending(device_sn, tou_pending_key(index, field), value)
-    await coordinator.async_request_config_refresh()
+    await coordinator.async_request_config_refresh(device_sn, {"timeUseSettingItems": slots})
 
 
 class DeyeTouSlotEntity(DeyeDeviceEntity):

@@ -58,6 +58,9 @@
     "tou_not_read": {
       "message": "The Time Of Use table has not been read from the inverter yet. Set time, power, batt, grid_charge and gen for every slot, or try again after the next update."
     },
+    "settings_not_read": {
+      "message": "Could not read the current settings from the inverter, so nothing was changed: {error}"
+    },
     "command_rejected": {
       "message": "The inverter rejected {name}: {error}"
     },

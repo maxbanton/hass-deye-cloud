@@ -53,7 +53,7 @@ set_tou_days:
         boolean:
     days:
       name: Days
-      description: Days of the week the schedule runs on. Omit for every day.
+      description: Days of the week the schedule runs on, used only when enabling. Omit for every day. Disabling clears the days on the inverter.
       required: false
       selector:
         select:

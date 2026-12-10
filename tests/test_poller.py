@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import pytest
 
 from custom_components.deye_cloud.api import (
@@ -14,7 +16,7 @@ from custom_components.deye_cloud.const import (
     READBACK_WINDOW,
     STALE_DATA_TIMEOUT,
 )
-from custom_components.deye_cloud.poller import DeyePoller, next_backoff
+from custom_components.deye_cloud.poller import DeyePoller, _inverter_values, next_backoff
 
 
 class FakeClient:
@@ -29,6 +31,8 @@ class FakeClient:
         self.points = ["SOC", "Power"]
         self.rate_limited: set[str] = set()
         self.failing: set[str] = set()
+        self.inverter_tou: list[dict] = [{"time": "01:00"}]
+        self.extra_dynamic: dict = {}
 
     def _count(self, name: str) -> None:
         self.calls[name] = self.calls.get(name, 0) + 1
@@ -81,12 +85,15 @@ class FakeClient:
 
     async def async_get_dynamic_config(self, device_sn):
         self._count("dynamic")
-        return {
+        result = {
             "gridChargeAmpere": 30,
             "solarSellAction": "off",
             "touAction": "off",
-            "timeUseSettingItems": [{"time": "01:00"}],
+            **self.extra_dynamic,
         }
+        if self.inverter_tou is not None:
+            result["timeUseSettingItems"] = self.inverter_tou
+        return result
 
 
 @pytest.fixture
@@ -148,13 +155,33 @@ async def test_inverter_without_battery_skips_battery_and_tou_config(poller):
     assert "maxChargeCurrent" not in data["devices"]["SN1"]["config"]
 
 
-async def test_dynamic_read_adds_only_what_the_config_endpoints_lack(poller):
+async def test_inverter_read_wins_over_the_config_endpoints(poller):
     data = await poller.async_poll()
     config = data["devices"]["SN1"]["config"]
     assert config["gridChargeAmpere"] == 30
     assert config["solarSellAction"] == "off"
-    assert config["touAction"] == "on"
+    assert config["touAction"] == "off"
+    assert config["maxChargeCurrent"] == 40
     assert config["timeUseSettingItems"] == []
+
+
+def test_inverter_read_uses_config_names_and_formats():
+    values = _inverter_values(
+        "SN1",
+        {
+            "battLow": 15,
+            "workMode": "ZERO_EXPORT_TO_LOAD",
+            "maxSellPower": 5990,
+            "maxChargeCurrent": None,
+            "touDays": ["SUNDAY", "MONDAY", "FRIDAY", "HOLIDAY"],
+            "maxGridPower": 9000,
+        },
+    )
+    assert values == {
+        "battLowCapacity": 15,
+        "maxSellPower": 5990,
+        "touDays": ["MONDAY", "FRIDAY", "SUNDAY"],
+    }
 
 
 async def test_failed_dynamic_read_keeps_the_config_endpoints(poller):
@@ -163,6 +190,155 @@ async def test_failed_dynamic_read_keeps_the_config_endpoints(poller):
     config = data["devices"]["SN1"]["config"]
     assert config["maxChargeCurrent"] == 40
     assert "gridChargeAmpere" not in config
+
+
+def _inverter_slot(hhmm: str, soc: int) -> dict:
+    return {
+        "time": hhmm,
+        "power": 6000,
+        "soc": soc,
+        "voltage": 49,
+        "enableGridCharge": True,
+        "enableGeneration": False,
+        "enableSell": False,
+    }
+
+
+INVERTER_TOU = [_inverter_slot(f"{h}:00", 50 + h) for h in (0, 4, 8, 13, 17, 22)]
+
+
+async def test_tou_table_comes_from_the_inverter_read(poller):
+    poller.client.inverter_tou = INVERTER_TOU
+    data = await poller.async_poll()
+    slots = data["devices"]["SN1"]["config"]["timeUseSettingItems"]
+    assert [slot["time"] for slot in slots] == ["0000", "0400", "0800", "1300", "1700", "2200"]
+    assert slots[3] == {
+        "time": "1300",
+        "power": 6000,
+        "soc": 63,
+        "voltage": 49,
+        "enableGridCharge": True,
+        "enableGeneration": False,
+    }
+    assert data["devices"]["SN1"]["config"]["touAction"] == "off"
+
+
+def _age_inverter(poller, seconds: float) -> None:
+    poller._configs_read -= seconds
+    poller._inverter = {
+        sn: (read_at - seconds, table) for sn, (read_at, table) in poller._inverter.items()
+    }
+
+
+async def test_failed_inverter_read_keeps_its_last_tou_table(poller):
+    poller.client.inverter_tou = INVERTER_TOU
+    await poller.async_poll()
+    poller.client.failing.add("dynamic")
+    _age_inverter(poller, 15 * 60)
+    data = await poller.async_poll()
+    assert poller.client.calls["dynamic"] == 2
+    assert data["devices"]["SN1"]["config"]["timeUseSettingItems"][0]["time"] == "0000"
+
+
+async def test_kept_inverter_read_expires(poller):
+    poller.client.inverter_tou = INVERTER_TOU
+    await poller.async_poll()
+    poller.client.failing.add("dynamic")
+    _age_inverter(poller, 30 * 60)
+    data = await poller.async_poll()
+    assert data["devices"]["SN1"]["config"]["timeUseSettingItems"] == []
+
+
+async def test_inverter_read_from_before_a_write_is_not_used(poller):
+    poller.client.inverter_tou = INVERTER_TOU
+    await poller.async_poll()
+    poller.client.failing.add("dynamic")
+    poller.request_config_catchup("SN1")
+    data = await poller.async_poll()
+    config = data["devices"]["SN1"]["config"]
+    assert config["timeUseSettingItems"] == []
+    assert config["touAction"] == "on"
+    assert "gridChargeAmpere" not in config
+    poller.client.failing.discard("dynamic")
+    data = await poller.async_poll()
+    assert data["devices"]["SN1"]["config"]["timeUseSettingItems"][0]["time"] == "0000"
+
+
+async def test_inverter_read_is_current_until_a_write_or_expiry(poller):
+    assert not poller.has_inverter_read("SN1")
+    await poller.async_poll()
+    assert poller.has_inverter_read("SN1")
+    poller.request_config_catchup("SN1")
+    assert not poller.has_inverter_read("SN1")
+    config = await poller.async_read_inverter("SN1")
+    assert config["touAction"] == "off"
+    assert poller.has_inverter_read("SN1")
+    _age_inverter(poller, 30 * 60)
+    assert not poller.has_inverter_read("SN1")
+
+
+async def test_confirmed_write_keeps_the_inverter_read_current(poller):
+    await poller.async_poll()
+    poller.request_config_catchup("SN1", {"touAction": "on"})
+    assert poller.has_inverter_read("SN1")
+    poller.client.failing.add("dynamic")
+    data = await poller.async_poll()
+    assert data["devices"]["SN1"]["config"]["touAction"] == "on"
+
+
+async def test_confirmed_write_without_a_current_read_still_needs_one(poller):
+    poller.request_config_catchup("SN1", {"touAction": "on"})
+    assert not poller.has_inverter_read("SN1")
+
+
+async def test_a_write_to_another_inverter_keeps_this_read(poller):
+    await poller.async_poll()
+    poller.request_config_catchup("SN2")
+    assert poller.has_inverter_read("SN1")
+
+
+async def test_inverter_read_adds_no_setting_config_did_not_return(poller):
+    poller.client.failing.add("config")
+    poller.client.inverter_tou = INVERTER_TOU
+    poller.client.extra_dynamic = {"maxChargeCurrent": 35, "touDays": ["MONDAY"]}
+    data = await poller.async_poll()
+    assert data["devices"]["SN1"]["config"] == {
+        "gridChargeAmpere": 30,
+        "solarSellAction": "off",
+        "touDays": ["MONDAY"],
+    }
+
+
+async def test_reading_the_inverter_before_any_config_poll(poller):
+    config = await poller.async_read_inverter("SN1")
+    assert config == {"gridChargeAmpere": 30, "solarSellAction": "off"}
+
+
+async def test_inverter_tou_table_without_voltage_is_used(poller):
+    poller.client.inverter_tou = [
+        {k: v for k, v in slot.items() if k != "voltage"} for slot in INVERTER_TOU
+    ]
+    data = await poller.async_poll()
+    slots = data["devices"]["SN1"]["config"]["timeUseSettingItems"]
+    assert len(slots) == 6
+    assert "voltage" not in slots[0]
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        None,
+        INVERTER_TOU[:5],
+        [*INVERTER_TOU[:5], {"time": "22:00", "soc": 80}],
+        [*INVERTER_TOU[:5], "22:00"],
+    ],
+)
+async def test_incomplete_inverter_tou_table_keeps_config_tou(poller, items, caplog):
+    poller.client.inverter_tou = items
+    with caplog.at_level(logging.DEBUG):
+        data = await poller.async_poll()
+    assert data["devices"]["SN1"]["config"]["timeUseSettingItems"] == []
+    assert ("Unexpected TOU table" in caplog.text) == (items is not None)
 
 
 async def test_cached_config_still_served_when_tier_is_skipped(poller):
@@ -197,7 +373,7 @@ async def test_write_triggers_config_catchup(poller):
 
 async def test_config_is_read_again_after_the_readback_window(poller):
     await poller.async_poll()
-    poller.request_config_catchup()
+    poller.request_config_catchup("SN1")
     for _ in range(6):
         await poller.async_poll()
     assert poller.client.calls["config"] == 18  # 5 catch-up reads, then quiet

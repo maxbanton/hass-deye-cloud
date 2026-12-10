@@ -78,9 +78,12 @@ class _DeyeConfigSwitch(DeyeDeviceEntity, SwitchEntity):
             await self._send(enabled)
         except DeyeCloudApiError as err:
             raise rejected(self.name, err) from err
-        self.coordinator.set_pending(self._device_sn, self._config_key, "on" if enabled else "off")
+        action = "on" if enabled else "off"
+        self.coordinator.set_pending(self._device_sn, self._config_key, action)
         self.async_write_ha_state()
-        await self.coordinator.async_request_config_refresh()
+        await self.coordinator.async_request_config_refresh(
+            self._device_sn, {self._config_key: action}
+        )
 
     async def _send(self, enabled: bool) -> None:
         raise NotImplementedError
@@ -142,7 +145,16 @@ class DeyeTouSwitch(_DeyeConfigSwitch):
         return {"schedule": effective_tou_slots(self.coordinator, self._device_sn) or None}
 
     async def _send(self, enabled: bool) -> None:
-        await self.coordinator.client.async_set_tou_switch(self._device_sn, enabled)
+        days = None
+        if enabled:
+            # Without days the cloud turns every day on, so pass the days the
+            # inverter has. It has none once the cloud turned TOU off: that
+            # zeroes the whole register.
+            await self.coordinator.async_ensure_inverter_read(self._device_sn)
+            days = self.coordinator.pending_value(
+                self._device_sn, "touDays", self._device.get("config", {}).get("touDays")
+            )
+        await self.coordinator.client.async_set_tou_switch(self._device_sn, enabled, days or None)
 
 
 class _DeyeTouSlotSwitch(DeyeTouSlotEntity, SwitchEntity):

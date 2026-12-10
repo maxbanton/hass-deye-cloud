@@ -2,22 +2,22 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 
 from .api import DeyeCloudApiError, _normalize_tou_time
-from .const import DOMAIN
+from .const import DOMAIN, WEEKDAYS
 from .entity import rejected
 from .tou import TOU_SLOT_COUNT, effective_tou_slots, set_pending_tou
 
 SERVICE_SET_TOU_SCHEDULE = "set_tou_schedule"
 SERVICE_SET_TOU_DAYS = "set_tou_days"
 SERVICE_SET_GRID_PEAK_SHAVING = "set_grid_peak_shaving"
-
-WEEKDAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
 
 
 def _tou_time(value: object) -> str:
@@ -145,10 +145,17 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def _set_tou_schedule(call: ServiceCall) -> None:
         coordinator, sn = _target(call)
         changes = _to_items(call.data["slots"])
+        full = all(all(f in s for f in _REQUIRED) for s in call.data["slots"])
         async with coordinator.tou_lock:
+            try:
+                await coordinator.async_ensure_inverter_read(sn)
+            except HomeAssistantError:
+                # A full table keeps nothing from the inverter but voltage.
+                if not full:
+                    raise
             current = effective_tou_slots(coordinator, sn)
             if len(current) < TOU_SLOT_COUNT:
-                if not all(all(f in s for f in _REQUIRED) for s in call.data["slots"]):
+                if not full:
                     raise ServiceValidationError(
                         translation_domain=DOMAIN, translation_key="tou_not_read"
                     )
@@ -159,14 +166,13 @@ def async_register_services(hass: HomeAssistant) -> None:
             except DeyeCloudApiError as err:
                 raise rejected("Time Of Use schedule", err) from err
             # /config/tou reads times back as HHMM.
-            set_pending_tou(
-                coordinator,
-                sn,
-                [{**i, "time": _normalize_tou_time(i["time"]).replace(":", "")} for i in items],
-            )
+            written = [
+                {**i, "time": _normalize_tou_time(i["time"]).replace(":", "")} for i in items
+            ]
+            set_pending_tou(coordinator, sn, written)
         # Entities show pending values, so let them redraw before the read-back.
         coordinator.async_update_listeners()
-        await coordinator.async_request_config_refresh()
+        await coordinator.async_request_config_refresh(sn, {"timeUseSettingItems": written})
 
     async def _set_tou_days(call: ServiceCall) -> None:
         coordinator, sn = _resolve(hass, call.data.get("device_sn"))
@@ -176,8 +182,13 @@ def async_register_services(hass: HomeAssistant) -> None:
             )
         except DeyeCloudApiError as err:
             raise rejected("Time Of Use days", err) from err
-        coordinator.set_pending(sn, "touAction", "on" if call.data["enabled"] else "off")
-        await coordinator.async_request_config_refresh()
+        written: dict[str, Any] = {"touAction": "on" if call.data["enabled"] else "off"}
+        if call.data["enabled"]:
+            days = call.data.get("days") or WEEKDAYS
+            written["touDays"] = [day for day in WEEKDAYS if day in days]
+        for key, value in written.items():
+            coordinator.set_pending(sn, key, value)
+        await coordinator.async_request_config_refresh(sn, written)
 
     async def _set_grid_peak_shaving(call: ServiceCall) -> None:
         coordinator, sn = _target(call)

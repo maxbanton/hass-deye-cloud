@@ -98,10 +98,9 @@ This integration exposes the table directly as entities, so you set each value
 the way you set anything else in Home Assistant:
 
 - **Time Of Use** (switch) turns the schedule on or off. It must be on for the
-  slots to apply. Turning it on activates every day of the week: the cloud
-  does not report which days were active, so they cannot be kept. To run the
-  schedule on some days only, use the **`deye_cloud.set_tou_days`** action
-  instead of the switch.
+  slots to apply. Deye Cloud clears the days of the week when Time Of Use is
+  turned off, so turning it on again runs it every day. To run it on some
+  days only, use the **`deye_cloud.set_tou_days`** action.
 - **TOU Slot N SOC** (number, N = 1-6) is the battery level to hold in that slot.
 - **TOU Slot N Time Start** (time, N = 1-6) is when the slot begins. Each slot's
   end is the next slot's start, and times are kept in ascending order.

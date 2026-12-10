@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from custom_components.deye_cloud.api import DeyeCloudApiError
-from custom_components.deye_cloud.const import DOMAIN
+from custom_components.deye_cloud.const import DOMAIN, WEEKDAYS
 from custom_components.deye_cloud.services import async_register_services
 
 from .test_init import _setup, patched_client
@@ -38,6 +38,28 @@ async def test_days_action_switches_the_schedule_for_those_days(hass: HomeAssist
 
     switch.assert_awaited_once_with("SN1", False, ["MONDAY", "FRIDAY"])
     assert hass.states.get("switch.deye_maintain_battery_level").state == "off"
+
+
+async def test_switch_after_the_days_action_keeps_those_days(hass: HomeAssistant) -> None:
+    await _setup(hass)
+    switch = AsyncMock(return_value=None)
+
+    with patched_client(async_set_tou_switch=switch):
+        for data in ({"enabled": True, "days": ["FRIDAY", "MONDAY"]}, {"enabled": True}):
+            await hass.services.async_call(DOMAIN, "set_tou_days", data, blocking=True)
+            await hass.services.async_call(
+                "switch",
+                "turn_on",
+                {"entity_id": "switch.deye_maintain_battery_level"},
+                blocking=True,
+            )
+
+    assert [c.args for c in switch.await_args_list] == [
+        ("SN1", True, ["FRIDAY", "MONDAY"]),
+        ("SN1", True, ["MONDAY", "FRIDAY"]),
+        ("SN1", True, None),
+        ("SN1", True, WEEKDAYS),
+    ]
 
 
 async def test_failed_days_action_raises(hass: HomeAssistant) -> None:
@@ -111,6 +133,43 @@ async def test_full_table_can_be_sent_before_the_first_read(hass: HomeAssistant)
     sent = set_tou.await_args.args[1]
     assert [s["time"] for s in sent] == ["01:00", "05:00", "09:00", "13:00", "17:00", "21:00"]
     assert {s["soc"] for s in sent} == {60}
+
+
+async def test_full_table_is_sent_when_the_inverter_cannot_be_read(
+    hass: HomeAssistant,
+) -> None:
+    entry = await _setup(hass)
+    entry.runtime_data.poller.request_config_catchup("SN1")
+    set_tou = AsyncMock(return_value=None)
+
+    with patched_client(
+        async_set_tou=set_tou,
+        async_get_dynamic_config=AsyncMock(side_effect=DeyeCloudApiError("timed out")),
+    ):
+        await hass.services.async_call(
+            DOMAIN, "set_tou_schedule", {"slots": FULL_TABLE}, blocking=True
+        )
+    set_tou.assert_awaited_once()
+
+
+async def test_partial_table_is_refused_when_the_inverter_cannot_be_read(
+    hass: HomeAssistant,
+) -> None:
+    entry = await _setup(hass)
+    entry.runtime_data.poller.request_config_catchup("SN1")
+    set_tou = AsyncMock(return_value=None)
+
+    with (
+        patched_client(
+            async_set_tou=set_tou,
+            async_get_dynamic_config=AsyncMock(side_effect=DeyeCloudApiError("timed out")),
+        ),
+        pytest.raises(HomeAssistantError, match="Could not read the current settings"),
+    ):
+        await hass.services.async_call(
+            DOMAIN, "set_tou_schedule", {"slots": [{"batt": 20}, {}, {}, {}, {}, {}]}, blocking=True
+        )
+    set_tou.assert_not_awaited()
 
 
 async def test_actions_are_registered_once(hass: HomeAssistant) -> None:
