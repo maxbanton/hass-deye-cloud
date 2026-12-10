@@ -81,4 +81,6 @@ class DeyeEnergyPatternSelect(DeyeDeviceEntity, SelectEntity):
             raise rejected(self.name, err) from err
         self.coordinator.set_pending(self._device_sn, "energyPattern", api_value)
         self.async_write_ha_state()
-        await self.coordinator.async_request_config_refresh()
+        await self.coordinator.async_request_config_refresh(
+            self._device_sn, {"energyPattern": api_value}
+        )

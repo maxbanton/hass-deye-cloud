@@ -208,9 +208,54 @@ async def test_time_of_use_switch_shows_the_command_before_read_back(
     assert hass.states.get("switch.deye_maintain_battery_level").state == "on"
 
     assert [c.args for c in writes["async_set_tou_switch"].await_args_list] == [
-        ("SN1", False),
-        ("SN1", True),
+        ("SN1", False, None),
+        ("SN1", True, None),
     ]
+
+
+async def test_time_of_use_switch_keeps_the_inverter_days(
+    hass: HomeAssistant, entry, writes
+) -> None:
+    await _cloud_reports(hass, entry, touDays=["MONDAY", "FRIDAY"])
+    await _call(hass, "switch", "turn_on", "switch.deye_maintain_battery_level")
+    writes["async_set_tou_switch"].assert_awaited_once_with("SN1", True, ["MONDAY", "FRIDAY"])
+
+
+async def test_time_of_use_switch_runs_every_day_after_the_cloud_cleared_them(
+    hass: HomeAssistant, entry, writes
+) -> None:
+    await _cloud_reports(hass, entry, touAction="on", touDays=["MONDAY", "FRIDAY"])
+    await _call(hass, "switch", "turn_off", "switch.deye_maintain_battery_level")
+    # Turning TOU off through the cloud zeroes its register, days included.
+    await _cloud_reports(hass, entry, touAction="off", touDays=None)
+    await _call(hass, "switch", "turn_on", "switch.deye_maintain_battery_level")
+    assert writes["async_set_tou_switch"].await_args_list[-1].args == ("SN1", True, None)
+
+
+async def test_time_of_use_switch_reads_the_days_first_when_unknown(
+    hass: HomeAssistant, entry, writes
+) -> None:
+    entry.runtime_data.poller.request_config_catchup("SN1")
+    read = AsyncMock(return_value={"touAction": "on", "touDays": ["SATURDAY", "SUNDAY"]})
+    with patch("custom_components.deye_cloud.api.DeyeCloudClient.async_get_dynamic_config", read):
+        await _call(hass, "switch", "turn_on", "switch.deye_maintain_battery_level")
+    read.assert_awaited()
+    writes["async_set_tou_switch"].assert_awaited_once_with("SN1", True, ["SATURDAY", "SUNDAY"])
+
+
+async def test_time_of_use_switch_is_not_sent_when_the_days_cannot_be_read(
+    hass: HomeAssistant, entry, writes
+) -> None:
+    entry.runtime_data.poller.request_config_catchup("SN1")
+    with (
+        patch(
+            "custom_components.deye_cloud.api.DeyeCloudClient.async_get_dynamic_config",
+            AsyncMock(side_effect=DeyeCloudApiError("timed out")),
+        ),
+        pytest.raises(HomeAssistantError, match="Could not read the current settings"),
+    ):
+        await _call(hass, "switch", "turn_on", "switch.deye_maintain_battery_level")
+    writes["async_set_tou_switch"].assert_not_awaited()
 
 
 async def test_time_of_use_switch_without_a_state_shows_unknown(hass: HomeAssistant, entry) -> None:

@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.deye_cloud.api import DeyeCloudApiError
+from custom_components.deye_cloud.api import DeyeCloudApiError, DeyeCloudRateLimitError
 from custom_components.deye_cloud.const import DOMAIN
 
 from .test_init import ENTRY_DATA, patched_client
@@ -259,6 +259,73 @@ async def test_partial_action_needs_the_table_read_first(
             {"slots": [{"batt": 20}, {}, {}, {}, {}, {}]},
             blocking=True,
         )
+    set_tou.assert_not_awaited()
+
+
+async def test_write_reads_the_inverter_first_when_no_recent_read(
+    hass: HomeAssistant, entry, set_tou
+) -> None:
+    entry.runtime_data.poller.request_config_catchup("SN1")
+    on_inverter = [
+        {**slot, "time": f"{slot['time'][:2]}:{slot['time'][2:]}"} for slot in _slots(soc2=45)
+    ]
+    read = AsyncMock(return_value={"timeUseSettingItems": on_inverter})
+    with patch("custom_components.deye_cloud.api.DeyeCloudClient.async_get_dynamic_config", read):
+        await _set_soc(hass, 1, 70)
+    read.assert_awaited()
+    sent = set_tou.await_args.args[1]
+    assert [slot["soc"] for slot in sent[:2]] == [70, 45]
+
+
+async def test_edits_in_a_row_read_the_inverter_only_when_needed(
+    hass: HomeAssistant, entry, set_tou
+) -> None:
+    poller = entry.runtime_data.poller
+    with patch.object(poller, "async_read_inverter", wraps=poller.async_read_inverter) as read:
+        for soc in (70, 71, 72, 73):
+            await _set_soc(hass, 1, soc)
+    assert set_tou.await_count == 4
+    read.assert_not_awaited()
+
+
+async def test_write_is_refused_when_the_inverter_cannot_be_read(
+    hass: HomeAssistant, entry, set_tou
+) -> None:
+    entry.runtime_data.poller.request_config_catchup("SN1")
+    read = AsyncMock(side_effect=DeyeCloudApiError("timed out"))
+    with (
+        patch("custom_components.deye_cloud.api.DeyeCloudClient.async_get_dynamic_config", read),
+        pytest.raises(HomeAssistantError, match="Could not read the current settings"),
+    ):
+        await _set_soc(hass, 1, 70)
+    assert read.await_count == 2
+    set_tou.assert_not_awaited()
+
+
+async def test_write_goes_ahead_when_the_second_read_answers(
+    hass: HomeAssistant, entry, set_tou
+) -> None:
+    entry.runtime_data.poller.request_config_catchup("SN1")
+    on_inverter = [
+        {**slot, "time": f"{slot['time'][:2]}:{slot['time'][2:]}"} for slot in _slots(soc2=45)
+    ]
+    read = AsyncMock(
+        side_effect=[DeyeCloudApiError("timed out"), {"timeUseSettingItems": on_inverter}]
+    )
+    with patch("custom_components.deye_cloud.api.DeyeCloudClient.async_get_dynamic_config", read):
+        await _set_soc(hass, 1, 70)
+    assert [slot["soc"] for slot in set_tou.await_args.args[1][:2]] == [70, 45]
+
+
+async def test_rate_limited_read_is_not_retried(hass: HomeAssistant, entry, set_tou) -> None:
+    entry.runtime_data.poller.request_config_catchup("SN1")
+    read = AsyncMock(side_effect=DeyeCloudRateLimitError("quota exceeded"))
+    with (
+        patch("custom_components.deye_cloud.api.DeyeCloudClient.async_get_dynamic_config", read),
+        pytest.raises(HomeAssistantError, match="Could not read the current settings"),
+    ):
+        await _set_soc(hass, 1, 70)
+    assert read.await_count == 1
     set_tou.assert_not_awaited()
 
 

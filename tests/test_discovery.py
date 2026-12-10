@@ -147,11 +147,52 @@ async def test_controls_appear_once_a_failed_config_read_recovers(
     assert _registered(hass, "time") == set()
 
     with patched_client(**HYBRID):
-        entry.runtime_data.poller.request_config_catchup()
+        entry.runtime_data.poller.request_config_catchup("SN1")
         await entry.runtime_data.async_refresh()
         await hass.async_block_till_done()
 
     assert len(_registered(hass, "time")) == 6
+
+
+async def test_parallel_slave_gets_no_controls_from_the_inverter_read(
+    hass: HomeAssistant,
+) -> None:
+    """A parallel slave answers the inverter read, but no /config read."""
+    slots = [
+        {
+            "time": f"{h:02d}:00",
+            "power": 6000,
+            "soc": 50,
+            "voltage": 49,
+            "enableGridCharge": True,
+            "enableGeneration": False,
+            "enableSell": False,
+        }
+        for h in (1, 5, 9, 13, 17, 21)
+    ]
+    await _setup(
+        hass,
+        **{
+            **HYBRID,
+            "async_get_system_config": AsyncMock(side_effect=CLOUD_ERROR),
+            "async_get_battery_config": AsyncMock(side_effect=CLOUD_ERROR),
+            "async_get_tou": AsyncMock(side_effect=CLOUD_ERROR),
+            "async_get_dynamic_config": AsyncMock(
+                return_value={
+                    "gridChargeAmpere": 30,
+                    "solarSellAction": "off",
+                    "touAction": "on",
+                    "maxChargeCurrent": 40,
+                    "battLow": 15,
+                    "workMode": "ZERO_EXPORT_TO_LOAD",
+                    "timeUseSettingItems": slots,
+                }
+            ),
+        },
+    )
+    assert _registered(hass, "time") == set()
+    assert "switch.deye_maintain_battery_level" not in _registered(hass, "switch")
+    assert "number.deye_max_charge_current" not in _registered(hass, "number")
 
 
 async def test_new_station_values_keep_a_generated_name(hass: HomeAssistant) -> None:

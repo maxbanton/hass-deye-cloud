@@ -13,7 +13,7 @@ from datetime import timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import (
@@ -93,9 +93,40 @@ class DeyeCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return actual
         return value
 
-    async def async_request_config_refresh(self) -> None:
-        """Refresh now and re-read inverter config on the next few polls."""
-        self.poller.request_config_catchup()
+    async def async_ensure_inverter_read(self, device_sn: str) -> None:
+        """Read the inverter's settings first unless a recent read is known.
+
+        A write that keeps fields the caller did not change builds on these, and
+        /config can return old values that the write would put back.
+        """
+        if self.poller.has_inverter_read(device_sn):
+            return
+        try:
+            try:
+                config = await self.poller.async_read_inverter(device_sn)
+            except DeyeCloudRateLimitError:
+                raise
+            except DeyeCloudApiError:
+                # The inverter sometimes misses one read; a second usually answers.
+                config = await self.poller.async_read_inverter(device_sn)
+        except DeyeCloudApiError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="settings_not_read",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        if self.data and device_sn in self.data.get("devices", {}):
+            self.data["devices"][device_sn]["config"] = config
+
+    async def async_request_config_refresh(
+        self, device_sn: str, written: dict[str, Any] | None = None
+    ) -> None:
+        """Refresh now and re-read inverter config on the next few polls.
+
+        ``written`` holds the settings the inverter just confirmed, under their
+        config names.
+        """
+        self.poller.request_config_catchup(device_sn, written)
         await self.async_request_refresh()
 
     async def _async_update_data(self) -> dict[str, Any]:

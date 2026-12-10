@@ -21,9 +21,15 @@ from __future__ import annotations
 
 import logging
 import time
+from functools import partial
 from typing import Any
 
-from .api import DeyeCloudApiError, DeyeCloudClient, DeyeCloudRateLimitError
+from .api import (
+    DeyeCloudApiError,
+    DeyeCloudClient,
+    DeyeCloudRateLimitError,
+    _normalize_tou_time,
+)
 from .const import (
     CONFIG_CATCHUP_POLLS,
     DEFAULT_CONFIG_INTERVAL,
@@ -31,6 +37,9 @@ from .const import (
     MAX_BACKOFF_INTERVAL,
     READBACK_WINDOW,
     STALE_DATA_TIMEOUT,
+    TOU_FIELDS,
+    TOU_SLOT_COUNT,
+    WEEKDAYS,
 )
 from .discovery import has_battery, is_inverter
 
@@ -39,9 +48,61 @@ _LOGGER = logging.getLogger(__name__)
 # The API accepts at most 10 serial numbers per /device/latest call.
 DEVICE_BATCH_SIZE = 10
 
-# Only these are taken from the dynamic-control read; the rest of it repeats the
-# /config endpoints in other formats (TOU times as HH:MM rather than HHMM).
-DYNAMIC_CONFIG_KEYS = ("gridChargeAmpere", "solarSellAction")
+# The dynamic-control read asks the inverter itself, while the /config
+# endpoints can return old values. What it reports wins over /config, under the
+# names /config uses. It only replaces what /config returned, so a device whose
+# /config reads fail (a parallel slave) gets no settings it did not have; grid
+# charge current, solar sell and TOU days exist only here.
+INVERTER_KEYS = {
+    "gridChargeAmpere": "gridChargeAmpere",
+    "solarSellAction": "solarSellAction",
+    "touAction": "touAction",
+    "maxChargeCurrent": "maxChargeCurrent",
+    "maxDischargeCurrent": "maxDischargeCurrent",
+    "battLow": "battLowCapacity",
+    "maxSellPower": "maxSellPower",
+}
+TOU_ITEMS = "timeUseSettingItems"
+TOU_DAYS = "touDays"
+INVERTER_ONLY = ("gridChargeAmpere", "solarSellAction", TOU_DAYS)
+
+
+def _dynamic_tou(items: Any) -> list[dict[str, Any]] | None:
+    """The dynamic read's TOU table in the /config/tou shape, or None if incomplete.
+
+    It gives times as HH:MM rather than HHMM and adds enableSell, which
+    /config/tou lacks; dropping it keeps TOU writes sending the same fields.
+    Voltage is optional: storage models without a voltage setting leave it out.
+    """
+    if not isinstance(items, list) or len(items) != TOU_SLOT_COUNT:
+        return None
+    required = [f for f in TOU_FIELDS if f != "voltage"]
+    if not all(isinstance(item, dict) and all(f in item for f in required) for item in items):
+        return None
+    return [
+        {
+            **{f: item[f] for f in TOU_FIELDS if f in item},
+            "time": _normalize_tou_time(item["time"]).replace(":", ""),
+        }
+        for item in items
+    ]
+
+
+def _inverter_values(device_sn: str, result: dict[str, Any]) -> dict[str, Any]:
+    """The dynamic read's settings under /config names and in /config formats."""
+    values = {
+        ours: result[theirs]
+        for theirs, ours in INVERTER_KEYS.items()
+        if result.get(theirs) is not None
+    }
+    days = result.get(TOU_DAYS)
+    if isinstance(days, list):
+        values[TOU_DAYS] = [day for day in WEEKDAYS if day in days]
+    if (tou := _dynamic_tou(result.get(TOU_ITEMS))) is not None:
+        values[TOU_ITEMS] = tou
+    elif TOU_ITEMS in result:
+        _LOGGER.debug("Unexpected TOU table from %s: %s", device_sn, result[TOU_ITEMS])
+    return values
 
 
 def next_backoff(current: float, scan_interval: float, retry_after: float | None) -> float:
@@ -72,6 +133,9 @@ class DeyePoller:
         self._stations: list[dict[str, Any]] = []
         self._stations_read = 0.0
         self._configs: dict[str, dict[str, Any]] = {}
+        # Last settings read from each inverter, with their monotonic read time.
+        self._inverter: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._written_at: dict[str, float] = {}
         self._points: dict[str, list[str]] = {}
         self._points_tried: set[str] = set()
         self._latest: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -80,7 +144,7 @@ class DeyePoller:
         self._readback_due = 0.0
         self.config_read_at: dict[str, float] = {}
 
-    def request_config_catchup(self) -> None:
+    def request_config_catchup(self, device_sn: str, written: dict[str, Any] | None = None) -> None:
         """Re-read inverter config on the next few polls.
 
         Called after this integration writes a setting: the cloud needs a minute
@@ -90,7 +154,15 @@ class DeyePoller:
         or rejected is seen even when a short scan interval ended the burst early.
         """
         self._config_catchup = CONFIG_CATCHUP_POLLS
-        self._readback_due = time.monotonic() + READBACK_WINDOW
+        now = time.monotonic()
+        self._readback_due = now + READBACK_WINDOW
+        # A confirmed write laid over a current inverter read keeps it current,
+        # so edits in a row need no fresh read; otherwise that read is outdated.
+        values = self._current_inverter_read(device_sn, now)
+        if written is not None and values is not None:
+            values.update(written)
+        else:
+            self._written_at[device_sn] = now
 
     async def async_poll(self) -> dict[str, Any]:
         """Run one poll and return the full data tree."""
@@ -213,7 +285,7 @@ class DeyePoller:
                 fetches += [
                     self.client.async_get_battery_config,
                     self.client.async_get_tou,
-                    self._async_dynamic_config,
+                    partial(self._async_dynamic_config, now=now),
                 ]
             for fetch in fetches:
                 try:
@@ -222,6 +294,7 @@ class DeyePoller:
                     raise
                 except DeyeCloudApiError as err:
                     _LOGGER.debug("Config read failed for %s: %s", sn, err)
+            self._apply_inverter(sn, config, now)
             if config:
                 self._configs[sn] = config
                 self.config_read_at[sn] = now
@@ -231,6 +304,37 @@ class DeyePoller:
         if 0 < self._readback_due <= now:
             self._readback_due = 0.0
 
-    async def _async_dynamic_config(self, device_sn: str) -> dict[str, Any]:
+    async def _async_dynamic_config(self, device_sn: str, now: float) -> dict[str, Any]:
         result = await self.client.async_get_dynamic_config(device_sn)
-        return {key: result[key] for key in DYNAMIC_CONFIG_KEYS if key in result}
+        self._inverter[device_sn] = (now, _inverter_values(device_sn, result))
+        return {}
+
+    def _current_inverter_read(self, device_sn: str, now: float) -> dict[str, Any] | None:
+        """The last inverter read, unless it is old or from before a write to it."""
+        kept = self._inverter.get(device_sn)
+        if not kept:
+            return None
+        read_at, values = kept
+        if now - read_at >= 2 * self.config_interval:
+            return None
+        if read_at < self._written_at.get(device_sn, 0.0):
+            return None
+        return values
+
+    def _apply_inverter(self, device_sn: str, config: dict[str, Any], now: float) -> None:
+        if (values := self._current_inverter_read(device_sn, now)) is None:
+            return
+        for key, value in values.items():
+            if key in config or key in INVERTER_ONLY:
+                config[key] = value
+
+    def has_inverter_read(self, device_sn: str) -> bool:
+        return self._current_inverter_read(device_sn, time.monotonic()) is not None
+
+    async def async_read_inverter(self, device_sn: str) -> dict[str, Any]:
+        """Read the inverter's settings now and return its updated config."""
+        now = time.monotonic()
+        await self._async_dynamic_config(device_sn, now)
+        config = self._configs.setdefault(device_sn, {})
+        self._apply_inverter(device_sn, config, now)
+        return config
