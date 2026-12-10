@@ -6,7 +6,6 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.deye_cloud.api import DeyeCloudApiError, DeyeCloudAuthError
 from custom_components.deye_cloud.const import (
@@ -19,6 +18,8 @@ from custom_components.deye_cloud.const import (
     CONF_SCAN_INTERVAL,
     DOMAIN,
 )
+
+from .framework import MockConfigEntry
 
 ENTRY_DATA = {
     CONF_REGION: "eu",

@@ -8,11 +8,12 @@ import pytest
 
 from custom_components.deye_cloud.api import DeyeCloudApiError
 
+from .framework import PACKAGE
 from .test_discovery import HYBRID
 from .test_init import _setup, patched_client
 
 diagnostics_helper = pytest.importorskip(
-    "pytest_homeassistant_custom_component.components.diagnostics",
+    f"{PACKAGE}.components.diagnostics",
     reason="diagnostics test helper not available in this test framework release",
 )
 

@@ -25,11 +25,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The newest Home Assistant and test framework need Python 3.14.
+          # Home Assistant's own test package, released with each Home Assistant
+          # version; it needs Python 3.14.
           - home-assistant: latest
             python: "3.14"
-            framework: '"pytest-homeassistant-custom-component"'
-          # Oldest supported release (hacs.json): Home Assistant 2024.12.0
+            framework: '"pytest-homeassistant"'
+          # Oldest supported release (hacs.json): Home Assistant 2024.12.0,
+          # before pytest-homeassistant existed.
           - home-assistant: "2024.12.0"
             python: "3.12"
             # Pins keep period-correct josepy and pycares for that release.

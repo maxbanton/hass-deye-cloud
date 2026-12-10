@@ -13,10 +13,6 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.loader import async_get_integration
-from pytest_homeassistant_custom_component.test_util.aiohttp import (
-    AiohttpClientMocker,
-    AiohttpClientMockResponse,
-)
 
 from custom_components.deye_cloud import build_client
 from custom_components.deye_cloud.api import (
@@ -30,6 +26,10 @@ from custom_components.deye_cloud.api import (
 )
 from custom_components.deye_cloud.const import DOMAIN, REGIONS
 
+from .framework import (
+    AiohttpClientMocker,
+    AiohttpClientMockResponse,
+)
 from .test_init import ENTRY_DATA
 
 BASE = REGIONS["eu"]["base_url"]

@@ -5,7 +5,6 @@ from unittest.mock import AsyncMock, PropertyMock, patch
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.deye_cloud.api import (
     DeyeCloudApiError,
@@ -15,6 +14,7 @@ from custom_components.deye_cloud.api import (
 )
 from custom_components.deye_cloud.const import DOMAIN
 
+from .framework import MockConfigEntry
 from .test_discovery import HYBRID
 from .test_init import ENTRY_DATA, patched_client
 
