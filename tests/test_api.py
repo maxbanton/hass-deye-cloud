@@ -696,3 +696,53 @@ async def test_shared_session_is_left_open(hass: HomeAssistant, client: DeyeClou
     await client.async_close()
 
     assert not async_get_clientsession(hass).closed
+
+
+# --- alerts ------------------------------------------------------------------
+
+
+async def test_station_alerts_are_read_page_by_page(
+    client: DeyeCloudClient, signed_in: AiohttpClientMocker
+) -> None:
+    first = [{"alertName": f"A{i}"} for i in range(200)]
+    signed_in.post(
+        f"{BASE}/station/alertList",
+        side_effect=_sequence(
+            {**OK, "total": 201, "stationAlertItems": first},
+            {**OK, "total": 201, "stationAlertItems": [{"alertName": "B"}]},
+        ),
+    )
+
+    alerts = await client.async_get_station_alerts("123", 1000, 2000)
+
+    assert len(alerts) == 201
+    pages = _calls(signed_in, "/station/alertList")
+    assert [call[2]["page"] for call in pages] == [1, 2]
+    assert pages[0][2] == {
+        "stationId": 123,
+        "startTimestamp": 1000,
+        "endTimestamp": 2000,
+        "page": 1,
+        "size": 200,
+    }
+
+
+async def test_station_alerts_stop_at_an_empty_page(
+    client: DeyeCloudClient, signed_in: AiohttpClientMocker
+) -> None:
+    signed_in.post(
+        f"{BASE}/station/alertList",
+        side_effect=_sequence(
+            {**OK, "total": 5, "stationAlertItems": [{"alertName": "A"}]},
+            {**OK, "total": 5, "stationAlertItems": []},
+        ),
+    )
+
+    assert await client.async_get_station_alerts("1", 0, 1) == [{"alertName": "A"}]
+    assert len(_calls(signed_in, "/station/alertList")) == 2
+
+
+async def test_no_station_alerts(client: DeyeCloudClient, signed_in: AiohttpClientMocker) -> None:
+    signed_in.post(f"{BASE}/station/alertList", json={**OK, "total": 0})
+
+    assert await client.async_get_station_alerts("1", 0, 1) == []

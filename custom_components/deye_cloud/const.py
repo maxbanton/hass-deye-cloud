@@ -45,6 +45,14 @@ READBACK_WINDOW = 300  # seconds
 # so a transient cloud error does not blank every device entity for a poll.
 STALE_DATA_TIMEOUT = 900  # seconds
 
+# Deye matches the alert list on each alert's start time and accepts at most 180
+# days, so an alert open longer than this is not returned.
+ALERT_WINDOW = 180 * 86400  # seconds
+
+# Alerts are read on the settings tier; the last list read is served until this
+# many reads in a row have failed, then the alert sensor goes unavailable.
+ALERT_STALE_READS = 3
+
 # Upper bound for the rate-limit backoff.
 MAX_BACKOFF_INTERVAL = 1800  # seconds
 

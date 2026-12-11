@@ -100,6 +100,7 @@ async def async_get_config_entry_diagnostics(
             "data": device.get("data", {}),
             "units": device.get("units", {}),
             "config": device.get("config", {}),
+            "alerts": device.get("alerts"),
         }
         if is_inverter(device):
             device_type = device["info"]["deviceType"]

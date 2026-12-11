@@ -12,6 +12,8 @@ each kind of data only as often as it can actually change:
 * inverter config: every ``config_interval`` minutes, plus a short burst
   of re-reads after this integration writes a setting; battery, TOU and
   dynamic-control config only for inverters that have a battery
+* station alerts: every ``config_interval`` minutes, one read per station
+  covering all of its devices, also while an inverter is offline
 
 Cached values are reused between reads, so entity state never goes stale-empty
 just because a tier was skipped.
@@ -31,6 +33,8 @@ from .api import (
     _normalize_tou_time,
 )
 from .const import (
+    ALERT_STALE_READS,
+    ALERT_WINDOW,
     CONFIG_CATCHUP_POLLS,
     DEFAULT_CONFIG_INTERVAL,
     INVENTORY_INTERVAL,
@@ -143,6 +147,9 @@ class DeyePoller:
         self._config_catchup = 0
         self._readback_due = 0.0
         self.config_read_at: dict[str, float] = {}
+        self._alerts: dict[str, list[dict[str, Any]]] = {}
+        self._alerts_tried: dict[str, float] = {}
+        self._alert_failures: dict[str, int] = {}
 
     def request_config_catchup(self, device_sn: str, written: dict[str, Any] | None = None) -> None:
         """Re-read inverter config on the next few polls.
@@ -183,6 +190,7 @@ class DeyePoller:
                 _LOGGER.debug("Station %s latest failed: %s", station_id, err)
                 latest = {}
             data["stations"][station_id] = {"info": station, "data": latest}
+            await self._async_alerts(station_id, now)
             for dev in station.get("deviceListItems", []):
                 sn = dev.get("deviceSn")
                 if sn:
@@ -192,6 +200,7 @@ class DeyePoller:
                         "data": {},
                         "units": {},
                         "config": {},
+                        "alerts": self._open_alerts(station_id, sn),
                     }
 
         for i in range(0, len(device_sns), DEVICE_BATCH_SIZE):
@@ -265,6 +274,35 @@ class DeyePoller:
                 raise
             except DeyeCloudApiError as err:
                 _LOGGER.debug("Measure points read failed for %s: %s", sn, err)
+
+    async def _async_alerts(self, station_id: str, now: float) -> None:
+        """Read the station's open alerts, at most once per settings interval.
+
+        A failed read is not retried before the next interval, so an endpoint
+        that keeps failing costs no more than a working one.
+        """
+        tried = self._alerts_tried.get(station_id)
+        if tried is not None and now - tried < self.config_interval:
+            return
+        self._alerts_tried[station_id] = now
+        end = int(time.time())
+        try:
+            alerts = await self.client.async_get_station_alerts(station_id, end - ALERT_WINDOW, end)
+        except DeyeCloudRateLimitError:
+            raise
+        except DeyeCloudApiError as err:
+            _LOGGER.debug("Alert list failed for station %s: %s", station_id, err)
+            self._alert_failures[station_id] = self._alert_failures.get(station_id, 0) + 1
+            return
+        self._alert_failures[station_id] = 0
+        self._alerts[station_id] = [alert for alert in alerts if str(alert.get("status")) == "1"]
+
+    def _open_alerts(self, station_id: str, device_sn: str) -> list[dict[str, Any]] | None:
+        """The device's open alerts, or None when they have not been read lately."""
+        alerts = self._alerts.get(station_id)
+        if alerts is None or self._alert_failures.get(station_id, 0) >= ALERT_STALE_READS:
+            return None
+        return [alert for alert in alerts if alert.get("deviceSn") == device_sn]
 
     def _config_due(self, now: float) -> bool:
         return (

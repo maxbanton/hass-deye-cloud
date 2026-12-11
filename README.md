@@ -82,6 +82,10 @@ outage, use a local option (RS485 with ESP32, or SolarAssistant) instead.
   in ascending order). Per-model limits are left to the inverter, which is the
   authority: values it will not accept are rejected with a visible error rather
   than silently dropped.
+- An **Alert** sensor per inverter shows the newest open alert as Deye Cloud
+  names it (for example `W3 Grid_Phase_Wrong`), or `OK` when there is none. All
+  open alerts, with their level and start time, are in its `alerts` attribute.
+  It keeps updating while the inverter is offline.
 - Non-essential sensors are disabled by default (enable any from the entity
   settings); the essentials (SOC, powers, temperatures, key energies) stay on.
 
@@ -250,9 +254,9 @@ Deye meters the Cloud OpenAPI per app: 100,000 calls a month are free, and the
 developer portal's [Usage](https://developer.deyecloud.com/usage) page shows how
 many your app has made. This integration is deliberately frugal with calls. It
 polls in tiers: measurements every cycle, the station and device inventory
-hourly, and inverter settings (system, battery, grid charge, Time Of Use) only
-every few minutes, plus a short burst of re-reads right after this integration
-writes a setting.
+hourly, and inverter settings (system, battery, grid charge, Time Of Use) and
+alerts only every few minutes, plus a short burst of settings re-reads right after
+this integration writes a setting.
 
 Two intervals are adjustable under
 **Settings > Devices & services > Deye Cloud > Configure**:
@@ -260,7 +264,7 @@ Two intervals are adjustable under
 | Option | Default | What it controls |
 |--------|---------|------------------|
 | Measurement poll interval | 180 s | How often live station and device data is read |
-| Inverter settings poll interval | 15 min | How often system, battery, grid charge and Time Of Use settings are re-read |
+| Inverter settings poll interval | 15 min | How often system, battery, grid charge and Time Of Use settings and alerts are re-read |
 
 Loggers upload to the Deye Cloud every 1 to 5 minutes, depending on the logger,
 and a reading shows up in the API about a minute after that, so polling faster

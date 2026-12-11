@@ -143,6 +143,9 @@
       "ac_voltage_rua": {
         "name": "AC Voltage R-UA"
       },
+      "alert": {
+        "name": "Alert"
+      },
       "battery_current": {
         "name": "Battery Current"
       },

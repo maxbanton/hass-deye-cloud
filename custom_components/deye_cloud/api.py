@@ -61,6 +61,9 @@ _BUSY_CODES = {2104004}
 _NO_PERMISSION_CODES = {2101027, 2101042}
 DYNAMIC_READ_DELAY = 5
 
+ALERT_PAGE_SIZE = 200
+ALERT_MAX_PAGES = 10
+
 
 def _normalize_tou_time(value: Any) -> str:
     """Return a TOU slot time as 'HH:mm' (the update endpoint's required format).
@@ -289,6 +292,32 @@ class DeyeCloudClient:
         result = await self._request("POST", "/station/latest", data={"stationId": station_id})
         # The values sit next to the response envelope rather than under "data".
         return {k: v for k, v in result.items() if k not in _ENVELOPE_KEYS}
+
+    async def async_get_station_alerts(
+        self, station_id: str, start: int, end: int
+    ) -> list[dict[str, Any]]:
+        """Return the station's alerts that started between ``start`` and ``end``.
+
+        Times are Unix seconds. Each alert names its device by ``deviceSn``.
+        """
+        alerts: list[dict[str, Any]] = []
+        for page in range(1, ALERT_MAX_PAGES + 1):
+            result = await self._request(
+                "POST",
+                "/station/alertList",
+                data={
+                    "stationId": _code(station_id) or station_id,
+                    "startTimestamp": start,
+                    "endTimestamp": end,
+                    "page": page,
+                    "size": ALERT_PAGE_SIZE,
+                },
+            )
+            items = result.get("stationAlertItems") or []
+            alerts.extend(items)
+            if not items or len(alerts) >= (_code(result.get("total")) or 0):
+                break
+        return alerts
 
     async def async_get_measure_points(self, device_sn: str, device_type: str) -> list[str]:
         """Return every measure point Deye defines for this device's product."""

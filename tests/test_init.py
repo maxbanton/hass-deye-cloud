@@ -61,6 +61,7 @@ def patched_client(**overrides):
         "async_get_battery_config": AsyncMock(return_value={"maxChargeCurrent": 40}),
         "async_get_tou": AsyncMock(return_value={"touAction": "on", "timeUseSettingItems": []}),
         "async_get_dynamic_config": AsyncMock(return_value={}),
+        "async_get_station_alerts": AsyncMock(return_value=[]),
     }
     defaults.update(overrides)
     return patch.multiple("custom_components.deye_cloud.api.DeyeCloudClient", **defaults)

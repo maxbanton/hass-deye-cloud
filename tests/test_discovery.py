@@ -119,6 +119,7 @@ async def test_on_grid_inverter_gets_no_battery_entities(hass: HomeAssistant) ->
     for domain in ("number", "switch", "select", "time"):
         assert _registered(hass, domain) == set(), domain
     assert _registered(hass, "sensor") == {
+        "sensor.deye_alert",
         "sensor.deye_daily_active_production",
         "sensor.deye_station_generation_power",
         "sensor.deye_station_wire_power",
