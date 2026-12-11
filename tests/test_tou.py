@@ -8,11 +8,11 @@ import pytest
 import voluptuous as vol
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.deye_cloud.api import DeyeCloudApiError, DeyeCloudRateLimitError
 from custom_components.deye_cloud.const import DOMAIN
 
+from .framework import MockConfigEntry
 from .test_init import ENTRY_DATA, patched_client
 
 

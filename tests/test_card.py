@@ -12,11 +12,11 @@ from homeassistant.components.lovelace.resources import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.deye_cloud.card import CARD_URL, FRONTEND_PATH
 from custom_components.deye_cloud.const import DOMAIN
 
+from .framework import MockConfigEntry
 from .test_init import ENTRY_DATA, patched_client
 
 
