@@ -9,10 +9,12 @@ from homeassistant.components.sensor import SensorEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from . import DeyeCloudConfigEntry
 from .const import ID_PREFIX
 from .coordinator import DeyeCloudCoordinator
+from .discovery import is_inverter
 from .entity import DeyeDeviceEntity, DeyeStationEntity, async_add_discovered
 from .naming import (
     DEVICE_SENSOR_NAMES,
@@ -29,6 +31,8 @@ from .naming import (
 # Read-only entities served from the coordinator; no API calls of their own.
 PARALLEL_UPDATES = 0
 
+ALERT_LEVELS = {0: "notice", 1: "warning", 2: "failure"}
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -44,9 +48,12 @@ async def async_setup_entry(
 
     def discover() -> Iterator[SensorEntity]:
         for sn in coordinator.device_sns:
-            for key, value in coordinator.data["devices"][sn]["data"].items():
+            device = coordinator.data["devices"][sn]
+            for key, value in device["data"].items():
                 if value is not None:
                     yield DeyeDeviceSensor(coordinator, sn, key)
+            if is_inverter(device):
+                yield DeyeAlertSensor(coordinator, sn)
         for station_id in coordinator.station_ids:
             station = coordinator.data["stations"][station_id]
             for key, value in station.get("data", {}).items():
@@ -116,3 +123,55 @@ class DeyeStationSensor(DeyeStationEntity, SensorEntity):
     @property
     def native_value(self) -> float | str | None:
         return _coerce(self._station.get("data", {}).get(self._key))
+
+
+def _alert_start(alert: dict[str, Any]) -> int:
+    try:
+        return int(alert.get("alertStartTime") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _alert_name(alert: dict[str, Any]) -> str:
+    return str(alert.get("alertName") or alert.get("protocolName") or alert.get("alertCode"))
+
+
+class DeyeAlertSensor(DeyeDeviceEntity, SensorEntity):
+    """The inverter's newest open alert as Deye Cloud names it, or OK."""
+
+    _attr_translation_key = "alert"
+
+    def __init__(self, coordinator: DeyeCloudCoordinator, device_sn: str) -> None:
+        super().__init__(coordinator, device_sn)
+        self._attr_unique_id = f"{device_sn}_alert"
+        self.entity_id = f"sensor.{ID_PREFIX}_alert"
+
+    @property
+    def _alerts(self) -> list[dict[str, Any]]:
+        return sorted(self._device.get("alerts") or [], key=_alert_start, reverse=True)
+
+    @property
+    def available(self) -> bool:
+        # Alerts matter most when the inverter stops reporting, so this stays
+        # available without fresh measurements, as long as alerts were read.
+        return self.coordinator.last_update_success and self._device.get("alerts") is not None
+
+    @property
+    def native_value(self) -> str:
+        alerts = self._alerts
+        return _alert_name(alerts[0]) if alerts else "OK"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "alerts": [
+                {
+                    "name": _alert_name(alert),
+                    "level": ALERT_LEVELS.get(alert.get("level")),
+                    "since": dt_util.utc_from_timestamp(_alert_start(alert)).isoformat()
+                    if _alert_start(alert)
+                    else None,
+                }
+                for alert in self._alerts
+            ]
+        }

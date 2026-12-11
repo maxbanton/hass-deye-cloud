@@ -31,6 +31,11 @@
         "default": "mdi:home-lightning-bolt"
       }
     },
+    "sensor": {
+      "alert": {
+        "default": "mdi:alert-circle-outline"
+      }
+    },
     "switch": {
       "solar_sell": {
         "default": "mdi:transmission-tower-export"

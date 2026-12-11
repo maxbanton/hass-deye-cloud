@@ -12,6 +12,8 @@ from custom_components.deye_cloud.api import (
     _retry_after,
 )
 from custom_components.deye_cloud.const import (
+    ALERT_STALE_READS,
+    ALERT_WINDOW,
     INVENTORY_INTERVAL,
     READBACK_WINDOW,
     STALE_DATA_TIMEOUT,
@@ -33,6 +35,8 @@ class FakeClient:
         self.failing: set[str] = set()
         self.inverter_tou: list[dict] = [{"time": "01:00"}]
         self.extra_dynamic: dict = {}
+        self.alerts: list[dict] = []
+        self.alert_windows: list[tuple[str, int, int]] = []
 
     def _count(self, name: str) -> None:
         self.calls[name] = self.calls.get(name, 0) + 1
@@ -64,6 +68,11 @@ class FakeClient:
         if self.fail_latest:
             raise DeyeCloudApiError("Connection error: 500")
         return {sn: {"data": {"Power": 1}, "units": {"Power": "W"}} for sn in device_sns}
+
+    async def async_get_station_alerts(self, station_id, start, end):
+        self._count("alerts")
+        self.alert_windows.append((station_id, start, end))
+        return self.alerts
 
     async def async_get_measure_points(self, device_sn, device_type):
         self._count("measure_points")
@@ -111,6 +120,7 @@ async def test_first_poll_reads_every_tier(poller):
         "measure_points": 1,
         "config": 3,
         "dynamic": 1,
+        "alerts": 1,
     }
     assert data["devices"]["SN1"]["config"]["maxChargeCurrent"] == 40
     assert data["devices"]["SN1"]["measure_points"] == ["SOC", "Power"]
@@ -448,7 +458,15 @@ async def test_failed_config_read_keeps_the_other_endpoints(poller):
 
 @pytest.mark.parametrize(
     "tier",
-    ["inventory", "station_latest", "device_latest", "measure_points", "config", "dynamic"],
+    [
+        "inventory",
+        "station_latest",
+        "device_latest",
+        "measure_points",
+        "config",
+        "dynamic",
+        "alerts",
+    ],
 )
 async def test_rate_limit_on_any_tier_stops_the_poll(poller, tier):
     poller.client.rate_limited.add(tier)
@@ -462,6 +480,93 @@ async def test_rate_limit_on_inventory_refresh_is_not_hidden_by_the_cache(poller
     poller.client.rate_limited.add("inventory")
     with pytest.raises(DeyeCloudRateLimitError):
         await poller.async_poll()
+
+
+# --- alerts ------------------------------------------------------------------
+
+
+def _alert(sn="SN1", status=1, name="W3 Grid_Phase_Wrong"):
+    return {"deviceSn": sn, "alertName": name, "level": 1, "status": status}
+
+
+def _age_alerts(poller, seconds):
+    for station_id in poller._alerts_tried:
+        poller._alerts_tried[station_id] -= seconds
+
+
+async def test_open_alerts_go_to_their_device(poller):
+    poller.client.alerts = [
+        _alert(),
+        _alert(status=0, name="F13Grid_Mode_changed"),
+        _alert(sn="BAT1", name="Battery fault"),
+    ]
+    data = await poller.async_poll()
+    assert data["devices"]["SN1"]["alerts"] == [_alert()]
+
+
+async def test_alerts_cover_the_longest_window_deye_allows(poller):
+    await poller.async_poll()
+    ((station_id, start, end),) = poller.client.alert_windows
+    assert station_id == "1"
+    assert end - start == ALERT_WINDOW
+
+
+async def test_alerts_are_read_once_per_settings_interval(poller):
+    await poller.async_poll()
+    await poller.async_poll()
+    assert poller.client.calls["alerts"] == 1
+    _age_alerts(poller, poller.config_interval)
+    await poller.async_poll()
+    assert poller.client.calls["alerts"] == 2
+
+
+async def test_alerts_are_not_rushed_by_a_write(poller):
+    await poller.async_poll()
+    poller.request_config_catchup("SN1")
+    await poller.async_poll()
+    assert poller.client.calls["alerts"] == 1
+
+
+async def test_alerts_are_read_while_the_inverter_is_offline(poller):
+    poller.client.fail_latest = True
+    poller.client.alerts = [_alert()]
+    data = await poller.async_poll()
+    assert data["devices"]["SN1"]["data"] == {}
+    assert data["devices"]["SN1"]["alerts"] == [_alert()]
+
+
+async def test_failed_alert_read_waits_for_the_next_interval(poller):
+    poller.client.failing.add("alerts")
+    data = await poller.async_poll()
+    assert data["devices"]["SN1"]["alerts"] is None
+    await poller.async_poll()
+    assert poller.client.calls["alerts"] == 1
+
+
+async def test_cached_alerts_expire_after_repeated_failures(poller):
+    poller.client.alerts = [_alert()]
+    await poller.async_poll()
+    poller.client.failing.add("alerts")
+    for _ in range(ALERT_STALE_READS - 1):
+        _age_alerts(poller, poller.config_interval)
+        data = await poller.async_poll()
+        assert data["devices"]["SN1"]["alerts"] == [_alert()]
+    _age_alerts(poller, poller.config_interval)
+    data = await poller.async_poll()
+    assert data["devices"]["SN1"]["alerts"] is None
+    poller.client.failing.clear()
+    _age_alerts(poller, poller.config_interval)
+    data = await poller.async_poll()
+    assert data["devices"]["SN1"]["alerts"] == [_alert()]
+
+
+async def test_one_failed_alert_read_keeps_alerts_however_long_it_took(poller):
+    poller.client.alerts = [_alert()]
+    await poller.async_poll()
+    poller.client.failing.add("alerts")
+    _age_alerts(poller, 100 * poller.config_interval)
+    data = await poller.async_poll()
+    assert data["devices"]["SN1"]["alerts"] == [_alert()]
 
 
 def test_backoff_doubles_from_the_scan_interval():
